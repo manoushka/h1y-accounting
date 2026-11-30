@@ -40,7 +40,7 @@ export function Dashboard({ user }: { user: SessionUser }) {
         <Stat to="/pigistes" label="Pigistes actifs" value={data?.collaborators_active} icon={UserRound} />
       </div>
       <div className="mt-8 flex flex-wrap gap-2">
-        <Button variant="outline" render={<Link to="/clients/nouveau" />}><Plus /> Client</Button>
+        <Button variant="outline" render={<Link to="/clients?nouveau=1" />}><Plus /> Client</Button>
         <Button variant="outline" render={<Link to="/projets/nouveau" />}><Plus /> Projet</Button>
         <Button variant="outline" render={<Link to="/pigistes/nouveau" />}><Plus /> Pigiste</Button>
       </div>

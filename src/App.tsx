@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { EmptyState } from '@/components/page'
 import { Layout, type SessionUser } from '@/components/layout'
 import { Dashboard } from '@/pages/dashboard'
-import { ClientDetail, ClientForm, ClientsList } from '@/pages/clients'
+import { ClientDetail, ClientsList } from '@/pages/clients'
 import { ProjectDetail, ProjectForm, ProjectsList } from '@/pages/projects'
 import { CollaboratorDetail, CollaboratorForm, CollaboratorsList } from '@/pages/collaborators'
 
@@ -61,9 +61,8 @@ export default function App() {
         <Route element={<Layout user={user} onLogout={logout} />}>
           <Route index element={<Dashboard user={user} />} />
           <Route path="clients" element={<ClientsList />} />
-          <Route path="clients/nouveau" element={<ClientForm />} />
+          <Route path="clients/nouveau" element={<Navigate to="/clients?nouveau=1" replace />} />
           <Route path="clients/:id" element={<ClientDetail />} />
-          <Route path="clients/:id/modifier" element={<ClientForm />} />
           <Route path="projets" element={<ProjectsList />} />
           <Route path="projets/nouveau" element={<ProjectForm />} />
           <Route path="projets/:id" element={<ProjectDetail />} />

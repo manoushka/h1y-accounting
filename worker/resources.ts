@@ -97,6 +97,11 @@ export function resource(cfg: ResourceConfig) {
 
 const like = (q?: string) => (q && q.trim() ? `%${q.trim()}%` : null)
 
+const clientStats = `
+  (SELECT coalesce(sum(d.total_cents - coalesce((SELECT sum(pa.amount_cents) FROM payments pa WHERE pa.document_id = d.id), 0)), 0)
+     FROM documents d JOIN projects p ON p.id = d.project_id
+     WHERE p.client_id = c.id AND d.type = 'facture' AND d.status IN ('envoyee', 'partiellement_payee')) AS outstanding_cents`
+
 export const clients = resource({
   table: 'clients',
   hasUpdatedAt: true,
@@ -105,22 +110,44 @@ export const clients = resource({
     contact_name: { type: 'text' },
     email: { type: 'text' },
     phone: { type: 'text' },
-    billing_address: { type: 'text' },
+    website: { type: 'text' },
     language: { type: 'text', values: ['fr', 'en'] },
+    address_line1: { type: 'text' },
+    address_line2: { type: 'text' },
+    city: { type: 'text' },
+    province: { type: 'text' },
+    postal_code: { type: 'text' },
+    country: { type: 'text' },
     notes: { type: 'text' },
   },
   list: (db, q) =>
     db
       .prepare(
-        `SELECT c.*,
-           (SELECT count(*) FROM projects p WHERE p.client_id = c.id) AS project_count,
-           (SELECT count(*) FROM projects p WHERE p.client_id = c.id AND p.status = 'en_cours') AS active_project_count
+        `SELECT c.*, ${clientStats},
+           (SELECT count(*) FROM projects p WHERE p.client_id = c.id) AS project_count
          FROM clients c
          WHERE ?1 IS NULL OR c.company LIKE ?1 OR c.contact_name LIKE ?1 OR c.email LIKE ?1
          ORDER BY c.company COLLATE NOCASE`,
       )
       .bind(like(q.q)),
-  get: (db, id) => db.prepare('SELECT * FROM clients WHERE id = ?').bind(id),
+  get: (db, id) =>
+    db
+      .prepare(
+        `SELECT c.*, ${clientStats},
+           (SELECT coalesce(sum(pa.amount_cents), 0)
+              FROM payments pa JOIN documents d ON d.id = pa.document_id JOIN projects p ON p.id = d.project_id
+              WHERE p.client_id = c.id AND pa.paid_on >= date('now', '-12 months')) AS paid_12m_cents,
+           (SELECT coalesce(sum(d.total_cents), 0)
+              FROM documents d JOIN projects p ON p.id = d.project_id
+              WHERE p.client_id = c.id AND d.type = 'facture' AND d.status IN ('envoyee', 'partiellement_payee')
+                AND d.due_date < date('now')) AS overdue_cents,
+           (SELECT json_object('id', d.id, 'number', d.number, 'type', d.type, 'date', d.issue_date)
+              FROM documents d JOIN projects p ON p.id = d.project_id
+              WHERE p.client_id = c.id AND d.sent_at IS NOT NULL
+              ORDER BY d.sent_at DESC LIMIT 1) AS last_sent
+         FROM clients c WHERE c.id = ?`,
+      )
+      .bind(id),
   usage: [{ sql: 'SELECT count(*) AS n FROM projects WHERE client_id = ?', label: 'projet(s)' }],
 })
 
