@@ -16,7 +16,7 @@
     }
   ],
   "vars": {
-    "GOOGLE_CLIENT_ID": "REMPLACER_PAR_CLIENT_ID"
+    "GOOGLE_CLIENT_ID": "186749380202-4614k8emnvb3kn2u273jehhv1eo4ac1f.apps.googleusercontent.com"
   },
   "observability": { "enabled": true }
 }
