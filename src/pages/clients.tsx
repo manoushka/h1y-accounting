@@ -38,7 +38,11 @@ export type Client = {
 }
 
 function addressLines(c: Client) {
-  const cityLine = [c.city, [c.province, c.postal_code].filter(Boolean).join(' ')].filter(Boolean).join(', ')
+  const northAmerica = !c.country || c.country === 'Canada' || c.country === 'États-Unis'
+  // Canada/É.-U. : « Montréal, QC H2T 1A8 » · Europe : « 75011 Paris »
+  const cityLine = northAmerica
+    ? [c.city, [c.province, c.postal_code].filter(Boolean).join(' ')].filter(Boolean).join(', ')
+    : [[c.postal_code, c.city].filter(Boolean).join(' '), c.province].filter(Boolean).join(', ')
   return [c.address_line1, c.address_line2, cityLine, c.country && c.country !== 'Canada' ? c.country : null].filter(Boolean) as string[]
 }
 
@@ -310,6 +314,9 @@ const emptyClient = {
 }
 type ClientValues = typeof emptyClient
 
+const OTHER = '__autre__'
+const countries = ['Canada', 'France', 'États-Unis', 'Belgique', 'Suisse', 'Royaume-Uni', 'Allemagne', 'Espagne', 'Italie', 'Pays-Bas', 'Mexique']
+
 export function ClientSheet({
   open,
   onOpenChange,
@@ -324,9 +331,13 @@ export function ClientSheet({
   const [values, setValues] = useState<ClientValues>(emptyClient)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [otherCountry, setOtherCountry] = useState(false)
+  const countryChoice = otherCountry || (values.country && !countries.includes(values.country)) ? OTHER : values.country || 'Canada'
+  const isCanada = countryChoice === 'Canada'
 
   useEffect(() => {
     if (!open) return
+    setOtherCountry(false)
     setError(null)
     setSaving(false)
     if (client) {
@@ -404,6 +415,31 @@ export function ClientSheet({
         </div>
 
         <h3 className="pt-2 text-sm font-semibold">Adresse de facturation</h3>
+        <Field label="Pays">
+          <NativeSelect
+            value={countryChoice}
+            onChange={(e) => {
+              const c = e.target.value
+              setOtherCountry(c === OTHER)
+              setValues((v) => ({
+                ...v,
+                country: c === OTHER ? '' : c,
+                // La province n'a de sens qu'au Canada : on la vide en changeant de pays.
+                province: c === 'Canada' ? (v.province in provinces ? v.province : 'QC') : v.province in provinces ? '' : v.province,
+              }))
+            }}
+          >
+            {countries.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+            <option value={OTHER}>Autre pays…</option>
+          </NativeSelect>
+        </Field>
+        {countryChoice === OTHER && (
+          <Field label="Nom du pays">
+            <Input required {...bind('country')} />
+          </Field>
+        )}
         <Field label="Adresse">
           <Input placeholder="Numéro, rue" {...bind('address_line1')} />
         </Field>
@@ -417,17 +453,19 @@ export function ClientSheet({
           <Field label="Code postal">
             <Input {...bind('postal_code')} />
           </Field>
-          <Field label="Province">
-            <NativeSelect {...bind('province')}>
-              <option value="">—</option>
-              {Object.entries(provinces).map(([v, l]) => (
-                <option key={v} value={v}>{l}</option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <Field label="Pays">
-            <Input {...bind('country')} />
-          </Field>
+          {isCanada ? (
+            <Field label="Province">
+              <NativeSelect {...bind('province')}>
+                {Object.entries(provinces).map(([v, l]) => (
+                  <option key={v} value={v}>{l}</option>
+                ))}
+              </NativeSelect>
+            </Field>
+          ) : (
+            <Field label={values.country === 'États-Unis' ? 'État' : 'Région (facultatif)'}>
+              <Input {...bind('province')} />
+            </Field>
+          )}
         </div>
 
         <Field label="Notes">

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { ArrowLeft, Search } from 'lucide-react'
-import { Input, Label } from '@/components/ui/input'
+import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 
 export function PageHeader({ title, description, back, actions }: { title: ReactNode; description?: ReactNode; back?: string; actions?: ReactNode }) {
@@ -32,11 +32,11 @@ export function SearchBox({ value, onChange, placeholder }: { value: string; onC
 
 export function Field({ label, hint, children, className }: { label: string; hint?: string; children: ReactNode; className?: string }) {
   return (
-    <div className={cn('flex flex-col gap-2', className)}>
-      <Label>{label}</Label>
+    <label className={cn('flex flex-col gap-2', className)}>
+      <span className="text-sm font-medium leading-none">{label}</span>
       {children}
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-    </div>
+      {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
+    </label>
   )
 }
 
