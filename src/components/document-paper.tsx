@@ -24,6 +24,7 @@ export type PaperProps = {
   depositPct?: number | null
   acceptedAt?: string | null
   acceptedName?: string | null
+  legalFooter?: boolean
   className?: string
 }
 
@@ -62,58 +63,41 @@ export function DocumentPaper(p: PaperProps) {
   return (
     <article className={cn('bg-white px-6 py-8 text-[13px] leading-snug text-neutral-900 sm:px-12 sm:py-12', p.className)}>
       {/* En-tête */}
-      <header className="grid gap-8 sm:grid-cols-[1fr_1.2fr]">
+      <header className="grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-10">
         <div className="min-w-0">
-          <div className="text-3xl font-semibold tracking-tight text-neutral-400 sm:text-[2.5rem] sm:leading-tight">{docLabel[p.type]}</div>
-          <div className="text-3xl font-semibold tracking-tight whitespace-nowrap sm:text-[2.5rem] sm:leading-tight">{p.number ? `N°${p.number}` : 'Brouillon'}</div>
+          <div className="text-3xl font-semibold tracking-tight text-neutral-400 lg:text-[2.5rem] lg:leading-tight">{docLabel[p.type]}</div>
+          <div className="text-3xl font-semibold tracking-tight break-all lg:text-[2.5rem] lg:leading-tight">{p.number ?? 'Brouillon'}</div>
         </div>
-        <div className="grid grid-cols-2 gap-x-6 gap-y-5 text-[12px]">
-          <div className="flex gap-2">
+        <div className="grid min-w-0 grid-cols-2 gap-x-6 gap-y-5 text-[12px]">
+          <div className="flex min-w-0 gap-2">
             <Label>De</Label>
-            <div>
+            <div className="min-w-0">
               <div className="font-medium">{seller.name}</div>
               {partyLines(seller).map((l) => <div key={l}>{l}</div>)}
-              {seller.neq && <div className="text-neutral-500">NEQ {seller.neq}</div>}
-              {seller.phone && <div className="text-neutral-500">{seller.phone}</div>}
-              {seller.email && <div className="text-neutral-500">{seller.email}</div>}
             </div>
           </div>
-          <div className="flex gap-2">
+          <div className="flex min-w-0 gap-2">
             <Label>À</Label>
-            <div>
+            <div className="min-w-0">
               <div className="font-medium">{bill.company}</div>
-              {bill.contact_name && <div>{bill.contact_name}</div>}
               {partyLines(bill).map((l) => <div key={l}>{l}</div>)}
-              {bill.email && <div className="text-neutral-500">{bill.email}</div>}
             </div>
           </div>
           <div className="flex gap-2">
             <Label>Date</Label>
             <div>{formatDate(p.issueDate) || '—'}</div>
           </div>
-          {isInvoice ? (
+          {isInvoice && (
             <div className="flex gap-2">
               <Label>Échéance</Label>
               <div>{formatDate(p.dueDate) || '—'}</div>
-            </div>
-          ) : (
-            <div className="flex gap-2">
-              <Label>Valide jusqu’au</Label>
-              <div>{formatDate(p.validUntil) || '—'}</div>
             </div>
           )}
         </div>
       </header>
 
-      {p.title && (
-        <div className="mt-12 flex gap-2">
-          <Label>Mandat</Label>
-          <div className="text-base font-medium">{p.title}</div>
-        </div>
-      )}
-
       {/* Lignes */}
-      <section className="mt-10 flex flex-col gap-8">
+      <section className="mt-14 flex flex-col gap-8">
         {groups.length === 0 && <div className="py-8 text-center text-neutral-400">Aucune ligne</div>}
         {groups.map((g, gi) => (
           <div key={gi} className="break-inside-avoid-page">
@@ -197,9 +181,9 @@ export function DocumentPaper(p: PaperProps) {
           )}
         </footer>
       )}
-      {(seller.gst_number || seller.qst_number) && (
-        <div className="mt-6 text-[10px] text-neutral-400">
-          {[seller.gst_number && `TPS : ${seller.gst_number}`, seller.qst_number && `TVQ : ${seller.qst_number}`].filter(Boolean).join(' · ')}
+      {p.legalFooter && (seller.neq || seller.gst_number || seller.qst_number) && (
+        <div className="mt-8 border-t border-neutral-200 pt-3 text-[10px] text-neutral-400">
+          {[seller.neq && `NEQ ${seller.neq}`, seller.gst_number && `TPS ${seller.gst_number}`, seller.qst_number && `TVQ ${seller.qst_number}`].filter(Boolean).join(' · ')}
         </div>
       )}
     </article>
@@ -230,6 +214,7 @@ export function paperFromDoc(
     deposit_pct?: number | null
     accepted_at?: string | null
     accepted_name?: string | null
+    show_legal_footer?: number
   },
   fallback?: { seller?: Party | null; billTo?: Party | null },
 ): PaperProps {
@@ -262,6 +247,7 @@ export function paperFromDoc(
     depositPct: doc.deposit_pct,
     acceptedAt: doc.accepted_at,
     acceptedName: doc.accepted_name,
+    legalFooter: doc.show_legal_footer === undefined ? doc.type === 'facture' : !!doc.show_legal_footer,
   }
 }
 

@@ -65,6 +65,7 @@ type PublicDoc = {
   bill_to: string | null
   accepted_at: string | null
   accepted_name: string | null
+  show_legal_footer: number
   lines: DocLine[]
 }
 

@@ -1,7 +1,6 @@
 import { Hono } from 'hono'
 import type { AppEnv } from './types'
 import { getSettings, type Settings } from './settings'
-import { assignClientCode } from './client-code'
 
 /* ------------------------------------------------------------------ */
 /* Types et calculs                                                    */
@@ -116,6 +115,7 @@ type DocRow = {
   notes: string | null
   terms: string | null
   source_quote_id: number | null
+  show_legal_footer: number
 }
 
 const paidSql = `(SELECT coalesce(sum(amount_cents), 0) FROM payments pa WHERE pa.document_id = d.id)`
@@ -181,6 +181,7 @@ function pickFields(body: Record<string, unknown>) {
     else out[k] = v == null || String(v).trim() === '' ? null : String(v)
   }
   if ('taxable' in body) out.taxable = body.taxable ? 1 : 0
+  if ('show_legal_footer' in body) out.show_legal_footer = body.show_legal_footer ? 1 : 0
   return out
 }
 
@@ -217,6 +218,7 @@ async function createDraft(
     issue_date: issue,
     owner_id: ownerId,
     taxable: 1,
+    show_legal_footer: type === 'devis' ? 0 : 1,
     notes: type === 'devis' ? s.quote_notes ?? null : s.invoice_notes ?? null,
     terms: type === 'devis' ? s.quote_terms ?? null : s.invoice_terms ?? null,
     ...(type === 'devis'
@@ -366,7 +368,7 @@ documents.delete('/:id{[0-9]+}', async (c) => {
   return c.json({ ok: true })
 })
 
-/** Envoi : attribue le numéro (F-2027-001-ROM), fige les coordonnées, crée le lien client. */
+/** Envoi : attribue le numéro (H1Y-F2027-01), fige les coordonnées, crée le lien client. */
 documents.post('/:id{[0-9]+}/send', async (c) => {
   const id = Number(c.req.param('id'))
   const db = c.env.DB
@@ -380,7 +382,6 @@ documents.post('/:id{[0-9]+}/send', async (c) => {
   const lineCount = await db.prepare(`SELECT count(*) AS n FROM document_lines WHERE document_id = ? AND kind = 'item'`).bind(id).first<{ n: number }>()
   if (!lineCount?.n) return c.json({ error: 'Ajoute au moins une ligne avant d’envoyer.' }, 400)
 
-  const code = await assignClientCode(db, doc.client_id)
   const issue = doc.issue_date ?? today()
   const year = Number(issue.slice(0, 4))
   const counter = await db
@@ -388,7 +389,8 @@ documents.post('/:id{[0-9]+}/send', async (c) => {
               ON CONFLICT(type, year) DO UPDATE SET value = value + 1 RETURNING value`)
     .bind(doc.type, year)
     .first<{ value: number }>()
-  const number = `${doc.type === 'devis' ? 'D' : 'F'}-${year}-${String(counter!.value).padStart(3, '0')}-${code}`
+  // Format : H1Y-D2026-01 / H1Y-F2026-01 (compteur par type et par année)
+  const number = `H1Y-${doc.type === 'devis' ? 'D' : 'F'}${year}-${String(counter!.value).padStart(2, '0')}`
   const [s, client] = await Promise.all([getSettings(db), db.prepare('SELECT * FROM clients WHERE id = ?').bind(doc.client_id).first()])
   await db
     .prepare(
@@ -502,7 +504,7 @@ documents.post('/:id{[0-9]+}/duplicate', async (c) => {
     db,
     s,
     src.type,
-    { project_id: src.project_id, title: src.title, taxable: src.taxable, deposit_pct: src.deposit_pct, notes: src.notes, terms: src.terms },
+    { project_id: src.project_id, title: src.title, taxable: src.taxable, show_legal_footer: src.show_legal_footer, deposit_pct: src.deposit_pct, notes: src.notes, terms: src.terms },
     (src.lines as CleanLine[]).map((l) => ({ ...l, source_line_id: null })),
     c.get('user').id,
   )
@@ -550,7 +552,7 @@ async function loadPublic(db: D1Database, token: string) {
   const pick = [
     'id', 'type', 'number', 'status', 'title', 'issue_date', 'due_date', 'valid_until', 'taxable', 'deposit_pct',
     'subtotal_cents', 'gst_cents', 'qst_cents', 'total_cents', 'paid_cents', 'balance_cents', 'notes', 'terms',
-    'seller', 'bill_to', 'accepted_at', 'accepted_name',
+    'seller', 'bill_to', 'accepted_at', 'accepted_name', 'show_legal_footer',
   ] as const
   return { ...Object.fromEntries(pick.map((k) => [k, (full as Record<string, unknown>)[k]])), lines }
 }

@@ -64,6 +64,7 @@ export type DocFull = DocSummary & {
   notes: string | null
   terms: string | null
   public_token: string | null
+  show_legal_footer: number
   accepted_at: string | null
   accepted_name: string | null
   created_at: string

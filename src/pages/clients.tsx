@@ -163,12 +163,7 @@ export function ClientDetail() {
     <>
       <PageHeader
         back="/clients"
-        title={
-          <span className="flex items-center gap-3">
-            {client.company}
-            {client.code && <Badge variant="outline" className="font-mono">{client.code}</Badge>}
-          </span>
-        }
+        title={client.company}
         actions={
           <>
             <Button variant="outline" onClick={() => setEditing(true)}>Modifier</Button>
@@ -326,7 +321,6 @@ export function ClientDetail() {
 
 const emptyClient = {
   company: '',
-  code: '',
   contact_name: '',
   email: '',
   phone: '',
@@ -413,14 +407,9 @@ export function ClientSheet({
       }
     >
       <form id="client-form" onSubmit={submit} className="flex flex-col gap-5">
-        <div className="grid gap-5 sm:grid-cols-[1fr_7rem]">
-          <Field label="Client *" hint="Nom de l'entreprise ou de la personne.">
-            <Input required autoFocus={!client} {...bind('company')} />
-          </Field>
-          <Field label="Code" hint="Fin des numéros (F-2027-001-ROM).">
-            <Input maxLength={4} placeholder="Auto" className="font-mono uppercase" {...bind('code')} />
-          </Field>
-        </div>
+        <Field label="Client *" hint="Nom de l'entreprise ou de la personne.">
+          <Input required autoFocus={!client} {...bind('company')} />
+        </Field>
 
         <h3 className="pt-2 text-sm font-semibold">Contact principal</h3>
         <Field label="Nom complet">

@@ -115,6 +115,7 @@ export function DocumentEditor({ type }: { type: DocType }) {
   const [issueDate, setIssueDate] = useState(todayIso())
   const [endDate, setEndDate] = useState('')
   const [taxable, setTaxable] = useState(true)
+  const [legalFooter, setLegalFooter] = useState(type === 'facture')
   const [depositPct, setDepositPct] = useState('')
   const [notes, setNotes] = useState('')
   const [terms, setTerms] = useState('')
@@ -164,6 +165,7 @@ export function DocumentEditor({ type }: { type: DocType }) {
     setIssueDate(existing.issue_date ?? todayIso())
     setEndDate((isQuote ? existing.valid_until : existing.due_date) ?? '')
     setTaxable(!!existing.taxable)
+    setLegalFooter(!!existing.show_legal_footer)
     setDepositPct(existing.deposit_pct != null ? String(existing.deposit_pct) : '')
     setNotes(existing.notes ?? '')
     setTerms(existing.terms ?? '')
@@ -225,6 +227,7 @@ export function DocumentEditor({ type }: { type: DocType }) {
         issue_date: issueDate,
         [isQuote ? 'valid_until' : 'due_date']: endDate,
         taxable,
+        show_legal_footer: isQuote ? legalFooter : true,
         deposit_pct: isQuote ? depositPct : null,
         notes,
         terms,
@@ -263,6 +266,7 @@ export function DocumentEditor({ type }: { type: DocType }) {
     notes: notes || null,
     terms: terms || null,
     depositPct: isQuote && depositPct ? Number(depositPct) : null,
+    legalFooter: isQuote ? legalFooter : true,
   }
 
   return (
@@ -318,7 +322,7 @@ export function DocumentEditor({ type }: { type: DocType }) {
                 <Input required value={newProject} onChange={(e) => setNewProject(e.target.value)} placeholder="Ex. Refonte du site web" />
               </Field>
             )}
-            <Field label="Mandat (titre affiché sur le document)" className="md:col-span-2">
+            <Field label="Titre interne (mandat)" hint="Pour t’y retrouver dans le portail ; n’apparaît pas sur le document." className="md:col-span-2">
               <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex. Site internet : section Photographie" />
             </Field>
             <Field label="Date">
@@ -406,6 +410,15 @@ export function DocumentEditor({ type }: { type: DocType }) {
                 </div>
                 <Switch checked={taxable} onCheckedChange={setTaxable} />
               </div>
+              {isQuote && (
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <div className="text-sm font-medium">Pied de page NEQ · TPS · TVQ</div>
+                    <div className="text-xs text-muted-foreground">Toujours affiché sur les factures, facultatif sur un devis.</div>
+                  </div>
+                  <Switch checked={legalFooter} onCheckedChange={setLegalFooter} />
+                </div>
+              )}
               {isQuote && (
                 <Field label="Acompte demandé à l’acceptation (%)">
                   <Input type="number" min={0} max={100} value={depositPct} onChange={(e) => setDepositPct(e.target.value)} className="w-28" />
