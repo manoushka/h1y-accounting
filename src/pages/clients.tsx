@@ -41,7 +41,7 @@ function addressLines(c: Client) {
   const northAmerica = !c.country || c.country === 'Canada' || c.country === 'États-Unis'
   // Canada/É.-U. : « Montréal, QC H2T 1A8 » · Europe : « 75011 Paris »
   const cityLine = northAmerica
-    ? [c.city, [c.province, c.postal_code].filter(Boolean).join(' ')].filter(Boolean).join(', ')
+    ? [c.city, [c.province, c.postal_code].filter(Boolean).join(' ').replace(/ /g, '\u00a0')].filter(Boolean).join(', ')
     : [[c.postal_code, c.city].filter(Boolean).join(' '), c.province].filter(Boolean).join(', ')
   return [c.address_line1, c.address_line2, cityLine, c.country && c.country !== 'Canada' ? c.country : null].filter(Boolean) as string[]
 }
