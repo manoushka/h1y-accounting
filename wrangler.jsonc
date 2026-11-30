@@ -11,7 +11,7 @@
     {
       "binding": "DB",
       "database_name": "h1y",
-      "database_id": "REMPLACER_PAR_DATABASE_ID",
+      "database_id": "2f7385e6-1299-47ec-8371-a0b2b1227182",
       "migrations_dir": "migrations"
     }
   ],
