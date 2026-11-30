@@ -11,6 +11,8 @@ import { confirmDelete, pick, useResourceForm } from '@/lib/form'
 import { projectStatus, projectStatusTone } from '@/lib/labels'
 import { cn } from '@/lib/utils'
 import type { Client } from '@/pages/clients'
+import { DocumentsTable } from '@/pages/documents-list'
+import type { DocSummary } from '@/lib/documents'
 
 export type Project = {
   id: number
@@ -95,6 +97,7 @@ export function ProjectDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { data: p, error } = useApi<Project>(`/projects/${id}`)
+  const { data: docs } = useApi<DocSummary[]>(`/documents?project_id=${id}`)
   const [delError, setDelError] = useState<string | null>(null)
 
   if (error) return <ErrorText>{error}</ErrorText>
@@ -128,11 +131,17 @@ export function ProjectDetail() {
       <ErrorText>{delError}</ErrorText>
       <div className="grid gap-6 lg:grid-cols-5">
         <Card className="lg:col-span-3">
-          <CardHeader>
+          <CardHeader className="flex-row items-center justify-between">
             <CardTitle>Devis et factures</CardTitle>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" render={<Link to={`/devis/nouveau?client=${p.client_id}&projet=${id}`} />}><Plus /> Devis</Button>
+              <Button variant="outline" size="sm" render={<Link to={`/factures/nouveau?client=${p.client_id}&projet=${id}`} />}><Plus /> Facture</Button>
+            </div>
           </CardHeader>
-          <CardContent>
-            <EmptyState>Les devis et factures arrivent à l'étape 2.</EmptyState>
+          <CardContent className="flex flex-col gap-4">
+            {docs && docs.filter((d) => d.type === 'devis').length > 0 && <DocumentsTable docs={docs.filter((d) => d.type === 'devis')} showClient={false} />}
+            {docs && docs.filter((d) => d.type === 'facture').length > 0 && <DocumentsTable docs={docs.filter((d) => d.type === 'facture')} showClient={false} />}
+            {docs && docs.length === 0 && <EmptyState>Aucun devis ni facture pour ce projet.</EmptyState>}
           </CardContent>
         </Card>
         <Card className="lg:col-span-2">

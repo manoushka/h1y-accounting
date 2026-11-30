@@ -1,11 +1,16 @@
 import { Hono } from 'hono'
 import { auth, requireUser } from './auth'
 import { clients, collaborators, projects } from './resources'
+import { documents, publicDocs } from './documents'
+import { settings } from './settings'
 import type { AppEnv } from './types'
 
 const app = new Hono<AppEnv>().basePath('/api')
 
 app.route('/auth', auth)
+
+// Lien client d'un devis ou d'une facture : public, sans connexion.
+app.route('/public', publicDocs)
 
 // Tout le reste de l'API exige d'être connecté.
 app.use('*', requireUser)
@@ -31,6 +36,8 @@ app.get('/stats', async (c) => {
 app.route('/clients', clients)
 app.route('/projects', projects)
 app.route('/collaborators', collaborators)
+app.route('/documents', documents)
+app.route('/settings', settings)
 
 app.get('/health', async (c) => {
   const { results } = await c.env.DB.prepare(

@@ -33,8 +33,8 @@ const sections: NavSection[] = [
   {
     title: 'Ventes',
     items: [
-      { label: 'Devis', icon: FileSignature },
-      { label: 'Factures', icon: FileText },
+      { to: '/devis', label: 'Devis', icon: FileSignature },
+      { to: '/factures', label: 'Factures', icon: FileText },
       { to: '/clients', label: 'Clients', icon: Users },
     ],
   },
@@ -75,8 +75,8 @@ function NewButton({ onNavigate }: { onNavigate?: () => void }) {
       <MenuContent className="w-56">
         <MenuGroup>
           <MenuLabel>Ventes</MenuLabel>
-          <MenuItem disabled><FileSignature /> Devis</MenuItem>
-          <MenuItem disabled><FileText /> Facture</MenuItem>
+          <MenuItem onClick={() => go('/devis/nouveau')}><FileSignature /> Devis</MenuItem>
+          <MenuItem onClick={() => go('/factures/nouveau')}><FileText /> Facture</MenuItem>
           <MenuItem onClick={() => go('/clients?nouveau=1')}><Users /> Client</MenuItem>
         </MenuGroup>
         <MenuSeparator />
@@ -148,9 +148,7 @@ function Sidebar({ user, onLogout, onNavigate, onClose }: { user: SessionUser; o
         ))}
       </nav>
       <div className="mt-4 flex flex-col gap-2 border-t pt-4">
-        <span title="Bientôt" className="flex items-center gap-2.5 px-2 py-1.5 text-sm text-sidebar-foreground/35">
-          <Settings className="size-4" /> Paramètres
-        </span>
+        <NavLinkItem item={{ to: '/parametres', label: 'Paramètres', icon: Settings }} onNavigate={onNavigate} />
         <div className="flex items-center justify-between gap-2 px-2 text-sm">
           <div className="flex min-w-0 items-center gap-2">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground">

@@ -14,6 +14,8 @@ import { confirmDelete } from '@/lib/form'
 import { languages, projectStatus, projectStatusTone, provinces } from '@/lib/labels'
 import { formatMoney, formatPhone, initials } from '@/lib/utils'
 import type { Project } from '@/pages/projects'
+import { DocumentsTable } from '@/pages/documents-list'
+import type { DocSummary } from '@/lib/documents'
 
 export type Client = {
   id: number
@@ -30,6 +32,7 @@ export type Client = {
   postal_code: string | null
   country: string | null
   notes: string | null
+  code: string | null
   outstanding_cents: number
   project_count?: number
   paid_12m_cents?: number
@@ -134,6 +137,8 @@ export function ClientDetail() {
   const [params, setParams] = useSearchParams()
   const { data: client, error, reload } = useApi<Client>(`/clients/${id}`)
   const { data: projects } = useApi<Project[]>(`/projects?client_id=${id}`)
+  const { data: invoices } = useApi<DocSummary[]>(`/documents?type=facture&client_id=${id}`)
+  const { data: quotes } = useApi<DocSummary[]>(`/documents?type=devis&client_id=${id}`)
   const [editing, setEditing] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const tab: Tab = tabs.includes(params.get('onglet') as Tab) ? (params.get('onglet') as Tab) : 'apercu'
@@ -149,6 +154,8 @@ export function ClientDetail() {
     }
   }
 
+  const unpaid = (invoices ?? []).filter((d) => d.status === 'envoyee' || d.status === 'partiellement_payee')
+  const openQuotes = (quotes ?? []).filter((d) => d.status === 'brouillon' || d.status === 'envoye' || (d.status === 'accepte'))
   const last = client.last_sent ? (JSON.parse(client.last_sent) as { number: string; type: string; date: string }) : null
   const address = addressLines(client)
 
@@ -156,7 +163,12 @@ export function ClientDetail() {
     <>
       <PageHeader
         back="/clients"
-        title={client.company}
+        title={
+          <span className="flex items-center gap-3">
+            {client.company}
+            {client.code && <Badge variant="outline" className="font-mono">{client.code}</Badge>}
+          </span>
+        }
         actions={
           <>
             <Button variant="outline" onClick={() => setEditing(true)}>Modifier</Button>
@@ -165,8 +177,8 @@ export function ClientDetail() {
                 Plus <ChevronDown />
               </MenuTrigger>
               <MenuContent align="end">
-                <MenuItem disabled><FileSignature /> Nouveau devis</MenuItem>
-                <MenuItem disabled><FileText /> Nouvelle facture</MenuItem>
+                <MenuItem onClick={() => navigate(`/devis/nouveau?client=${id}`)}><FileSignature /> Nouveau devis</MenuItem>
+                <MenuItem onClick={() => navigate(`/factures/nouveau?client=${id}`)}><FileText /> Nouvelle facture</MenuItem>
                 <MenuItem onClick={() => navigate(`/projets/nouveau?client=${id}`)}><FolderKanban /> Nouveau projet</MenuItem>
                 <MenuSeparator />
                 <MenuItem onClick={remove} className="text-destructive [&_svg]:text-destructive"><Trash2 /> Supprimer le client</MenuItem>
@@ -180,13 +192,13 @@ export function ClientDetail() {
       <Tabs value={tab} onValueChange={(v) => setParams(v === 'apercu' ? {} : { onglet: String(v) }, { replace: true })}>
         <TabsList>
           <TabsTab value="apercu">Aperçu</TabsTab>
-          <TabsTab value="factures">Factures</TabsTab>
-          <TabsTab value="devis">Devis</TabsTab>
+          <TabsTab value="factures">Factures{invoices?.length ? ` (${invoices.length})` : ''}</TabsTab>
+          <TabsTab value="devis">Devis{quotes?.length ? ` (${quotes.length})` : ''}</TabsTab>
           <TabsTab value="projets">Projets{projects?.length ? ` (${projects.length})` : ''}</TabsTab>
         </TabsList>
 
         <TabsPanel value="apercu">
-          <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[18rem_1fr]">
             <Card className="h-fit gap-5">
               <div className="flex items-center gap-3">
                 <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-semibold">
@@ -234,21 +246,30 @@ export function ClientDetail() {
               <Card className="grid gap-4 sm:grid-cols-3">
                 <Stat label="Payé (12 derniers mois)" value={formatMoney(client.paid_12m_cents ?? 0)} />
                 <Stat label="Total impayé" value={formatMoney(client.outstanding_cents)} />
-                <Stat label="Dernier envoi" value={last ? <span className="text-base">{last.number}</span> : <span className="text-base text-muted-foreground">—</span>} />
+                <Stat
+                  label="Dernier envoi"
+                  value={
+                    last ? (
+                      <Link to={`/${last.type === 'devis' ? 'devis' : 'factures'}/${(last as { id?: number }).id}`} className="text-base hover:underline">{last.number}</Link>
+                    ) : (
+                      <span className="text-base text-muted-foreground">—</span>
+                    )
+                  }
+                />
               </Card>
               <Card>
                 <div className="flex items-center justify-between">
                   <h2 className="font-semibold">Factures impayées</h2>
-                  <Button variant="outline" size="sm" disabled><Plus /> Facture</Button>
+                  <Button variant="outline" size="sm" render={<Link to={`/factures/nouveau?client=${id}`} />}><Plus /> Facture</Button>
                 </div>
-                <EmptyState>Aucune facture impayée. Les factures arrivent à l'étape 2.</EmptyState>
+                {unpaid.length ? <DocumentsTable docs={unpaid} showClient={false} /> : <EmptyState>Aucune facture impayée.</EmptyState>}
               </Card>
               <Card>
                 <div className="flex items-center justify-between">
-                  <h2 className="font-semibold">Devis en attente</h2>
-                  <Button variant="outline" size="sm" disabled><Plus /> Devis</Button>
+                  <h2 className="font-semibold">Devis</h2>
+                  <Button variant="outline" size="sm" render={<Link to={`/devis/nouveau?client=${id}`} />}><Plus /> Devis</Button>
                 </div>
-                <EmptyState>Aucun devis en attente.</EmptyState>
+                {openQuotes.length ? <DocumentsTable docs={openQuotes} showClient={false} /> : <EmptyState>Aucun devis en cours.</EmptyState>}
               </Card>
             </div>
           </div>
@@ -260,11 +281,17 @@ export function ClientDetail() {
             <Stat label="En retard" value={formatMoney(client.overdue_cents ?? 0)} tone={client.overdue_cents ? 'danger' : undefined} />
             <Stat label="Payé (12 derniers mois)" value={formatMoney(client.paid_12m_cents ?? 0)} />
           </Card>
-          <EmptyState>La liste des factures de {client.company} arrive à l'étape 2 (avec l'import de l'historique Wave).</EmptyState>
+          <div className="mb-4 flex justify-end">
+            <Button variant="outline" size="sm" render={<Link to={`/factures/nouveau?client=${id}`} />}><Plus /> Nouvelle facture</Button>
+          </div>
+          {invoices?.length ? <DocumentsTable docs={invoices} showClient={false} /> : <EmptyState>Aucune facture pour ce client.</EmptyState>}
         </TabsPanel>
 
         <TabsPanel value="devis">
-          <EmptyState>Les devis arrivent à l'étape 2.</EmptyState>
+          <div className="mb-4 flex justify-end">
+            <Button variant="outline" size="sm" render={<Link to={`/devis/nouveau?client=${id}`} />}><Plus /> Nouveau devis</Button>
+          </div>
+          {quotes?.length ? <DocumentsTable docs={quotes} showClient={false} /> : <EmptyState>Aucun devis pour ce client.</EmptyState>}
         </TabsPanel>
 
         <TabsPanel value="projets">
@@ -299,6 +326,7 @@ export function ClientDetail() {
 
 const emptyClient = {
   company: '',
+  code: '',
   contact_name: '',
   email: '',
   phone: '',
@@ -385,9 +413,14 @@ export function ClientSheet({
       }
     >
       <form id="client-form" onSubmit={submit} className="flex flex-col gap-5">
-        <Field label="Client *" hint="Nom de l'entreprise ou de la personne.">
-          <Input required autoFocus={!client} {...bind('company')} />
-        </Field>
+        <div className="grid gap-5 sm:grid-cols-[1fr_7rem]">
+          <Field label="Client *" hint="Nom de l'entreprise ou de la personne.">
+            <Input required autoFocus={!client} {...bind('company')} />
+          </Field>
+          <Field label="Code" hint="Fin des numéros (F-2027-001-ROM).">
+            <Input maxLength={4} placeholder="Auto" className="font-mono uppercase" {...bind('code')} />
+          </Field>
+        </div>
 
         <h3 className="pt-2 text-sm font-semibold">Contact principal</h3>
         <Field label="Nom complet">

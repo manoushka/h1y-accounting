@@ -8,6 +8,11 @@ import { Dashboard } from '@/pages/dashboard'
 import { ClientDetail, ClientsList } from '@/pages/clients'
 import { ProjectDetail, ProjectForm, ProjectsList } from '@/pages/projects'
 import { CollaboratorDetail, CollaboratorForm, CollaboratorsList } from '@/pages/collaborators'
+import { DocumentsList } from '@/pages/documents-list'
+import { DocumentEditor } from '@/pages/document-editor'
+import { DocumentDetail } from '@/pages/document-detail'
+import { DocumentPrint, PublicDocument } from '@/pages/document-print'
+import { SettingsPage } from '@/pages/settings'
 
 const loginErrors: Record<string, string> = {
   non_autorise: "Cette adresse Google n'a pas accès au portail.",
@@ -40,6 +45,7 @@ export default function App() {
   const [user, setUser] = useState<SessionUser | null | undefined>(undefined)
 
   useEffect(() => {
+    if (window.location.pathname.startsWith('/d/')) return
     fetch('/api/me')
       .then((r) => (r.ok ? r.json() : null))
       .then(setUser)
@@ -51,6 +57,17 @@ export default function App() {
     window.location.href = '/'
   }
 
+  // Lien client public : pas besoin d'être connecté.
+  if (window.location.pathname.startsWith('/d/')) {
+    return (
+      <BrowserRouter>
+        <Routes>
+          <Route path="/d/:token" element={<PublicDocument />} />
+        </Routes>
+      </BrowserRouter>
+    )
+  }
+
   if (user === undefined) return null
   if (!user) return <Login />
   if (window.location.search.includes('erreur=')) window.history.replaceState(null, '', '/')
@@ -58,7 +75,17 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
+        <Route path="documents/:id/imprimer" element={<DocumentPrint />} />
         <Route element={<Layout user={user} onLogout={logout} />}>
+          <Route path="devis" element={<DocumentsList key="devis" type="devis" />} />
+          <Route path="devis/nouveau" element={<DocumentEditor key="devis-new" type="devis" />} />
+          <Route path="devis/:id" element={<DocumentDetail />} />
+          <Route path="devis/:id/modifier" element={<DocumentEditor type="devis" />} />
+          <Route path="factures" element={<DocumentsList key="factures" type="facture" />} />
+          <Route path="factures/nouveau" element={<DocumentEditor key="facture-new" type="facture" />} />
+          <Route path="factures/:id" element={<DocumentDetail />} />
+          <Route path="factures/:id/modifier" element={<DocumentEditor type="facture" />} />
+          <Route path="parametres" element={<SettingsPage />} />
           <Route index element={<Dashboard user={user} />} />
           <Route path="clients" element={<ClientsList />} />
           <Route path="clients/nouveau" element={<Navigate to="/clients?nouveau=1" replace />} />

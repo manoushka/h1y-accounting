@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import type { AppEnv } from './types'
+import { backfillClientCodes } from './client-code'
 
 type FieldType = 'text' | 'int' | 'bool'
 type Fields = Record<string, { type: FieldType; required?: boolean; values?: readonly string[] }>
@@ -25,6 +26,7 @@ function clean(fields: Fields, body: Body, partial: boolean): { data: Record<str
         v = v === true || v === 1 || v === '1' || v === 'true' ? 1 : 0
       } else {
         v = String(v).trim()
+        if (key === 'code') v = (v as string).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4)
         if (v === '') v = null
       }
     }
@@ -43,12 +45,22 @@ type ResourceConfig = {
   get: (db: D1Database, id: number) => D1PreparedStatement
   /** Requêtes qui comptent les éléments liés ; si l'une est > 0, la suppression est refusée. */
   usage: { sql: string; label: string }[]
+  beforeList?: (db: D1Database) => Promise<void>
+  afterWrite?: (db: D1Database) => Promise<void>
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function uniqueError(c: any, e: unknown) {
+  const msg = String((e as Error)?.message ?? e)
+  if (msg.includes('UNIQUE') && msg.includes('code')) return c.json({ error: 'Ce code client est déjà utilisé.' }, 409)
+  throw e
 }
 
 export function resource(cfg: ResourceConfig) {
   const r = new Hono<AppEnv>()
 
   r.get('/', async (c) => {
+    await cfg.beforeList?.(c.env.DB)
     const { results } = await cfg.list(c.env.DB, c.req.query()).all()
     return c.json(results)
   })
@@ -62,12 +74,17 @@ export function resource(cfg: ResourceConfig) {
     const { data, error } = clean(cfg.fields, await c.req.json<Body>(), false)
     if (error) return c.json({ error }, 400)
     const cols = Object.keys(data)
-    const row = await c.env.DB.prepare(
-      `INSERT INTO ${cfg.table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')}) RETURNING id`,
-    )
-      .bind(...Object.values(data))
-      .first<{ id: number }>()
-    return c.json(row, 201)
+    try {
+      const row = await c.env.DB.prepare(
+        `INSERT INTO ${cfg.table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')}) RETURNING id`,
+      )
+        .bind(...Object.values(data))
+        .first<{ id: number }>()
+      await cfg.afterWrite?.(c.env.DB)
+      return c.json(row, 201)
+    } catch (e) {
+      return uniqueError(c, e)
+    }
   })
 
   r.patch('/:id{[0-9]+}', async (c) => {
@@ -76,10 +93,15 @@ export function resource(cfg: ResourceConfig) {
     const sets = Object.keys(data).map((k) => `${k} = ?`)
     if (cfg.hasUpdatedAt) sets.push("updated_at = datetime('now')")
     if (sets.length === 0) return c.json({ ok: true })
-    const res = await c.env.DB.prepare(`UPDATE ${cfg.table} SET ${sets.join(', ')} WHERE id = ?`)
-      .bind(...Object.values(data), Number(c.req.param('id')))
-      .run()
-    return res.meta.changes ? c.json({ ok: true }) : c.json({ error: 'Introuvable' }, 404)
+    try {
+      const res = await c.env.DB.prepare(`UPDATE ${cfg.table} SET ${sets.join(', ')} WHERE id = ?`)
+        .bind(...Object.values(data), Number(c.req.param('id')))
+        .run()
+      await cfg.afterWrite?.(c.env.DB)
+      return res.meta.changes ? c.json({ ok: true }) : c.json({ error: 'Introuvable' }, 404)
+    } catch (e) {
+      return uniqueError(c, e)
+    }
   })
 
   r.delete('/:id{[0-9]+}', async (c) => {
@@ -105,8 +127,11 @@ const clientStats = `
 export const clients = resource({
   table: 'clients',
   hasUpdatedAt: true,
+  beforeList: backfillClientCodes,
+  afterWrite: backfillClientCodes,
   fields: {
     company: { type: 'text', required: true },
+    code: { type: 'text' },
     contact_name: { type: 'text' },
     email: { type: 'text' },
     phone: { type: 'text' },

@@ -76,3 +76,18 @@
   * { @apply border-border outline-ring/50; }
   body { @apply bg-background text-foreground antialiased; }
 }
+
+/* Impression des devis, factures et notes de frais */
+@media print {
+  @page {
+    size: letter;
+    margin: 12mm 14mm;
+  }
+  html,
+  body {
+    background: white;
+  }
+  .print-hidden {
+    display: none !important;
+  }
+}
