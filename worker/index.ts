@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import { auth, requireUser } from './auth'
+import { clients, collaborators, projects } from './resources'
 import type { AppEnv } from './types'
 
 const app = new Hono<AppEnv>().basePath('/api')
@@ -10,6 +11,26 @@ app.route('/auth', auth)
 app.use('*', requireUser)
 
 app.get('/me', (c) => c.json(c.get('user')))
+
+app.get('/users', async (c) => {
+  const { results } = await c.env.DB.prepare('SELECT id, code, name FROM users ORDER BY id').all()
+  return c.json(results)
+})
+
+app.get('/stats', async (c) => {
+  const row = await c.env.DB.prepare(
+    `SELECT
+       (SELECT count(*) FROM clients) AS clients,
+       (SELECT count(*) FROM projects WHERE status = 'en_cours') AS projects_active,
+       (SELECT count(*) FROM projects WHERE status = 'prospect') AS projects_prospect,
+       (SELECT count(*) FROM collaborators WHERE active = 1) AS collaborators_active`,
+  ).first()
+  return c.json(row)
+})
+
+app.route('/clients', clients)
+app.route('/projects', projects)
+app.route('/collaborators', collaborators)
 
 app.get('/health', async (c) => {
   const { results } = await c.env.DB.prepare(
