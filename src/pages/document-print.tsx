@@ -36,7 +36,7 @@ export function DocumentPrint() {
     <div className="min-h-svh bg-muted/40 print:bg-white">
       <PrintBar label="Astuce : dans la fenêtre d’impression, choisis « Enregistrer en PDF » et décoche « En-têtes et pieds de page »." />
       <div className="mx-auto my-6 max-w-[52rem] shadow-sm print:my-0 print:max-w-none print:shadow-none">
-        <DocumentPaper {...paperFromDoc(doc, { seller: sellerFromSettings(settings), billTo: doc.client })} className="print:px-0 print:py-0" />
+        <DocumentPaper {...paperFromDoc(doc, { seller: sellerFromSettings(settings), billTo: doc.client })} />
       </div>
     </div>
   )
@@ -129,7 +129,7 @@ export function PublicDocument() {
       <div className="mx-auto my-6 max-w-[52rem] shadow-sm print:my-0 print:max-w-none print:shadow-none">
         <DocumentPaper
           {...paperFromDoc({ ...doc, payments: [] as Payment[] })}
-          className="print:px-0 print:py-0"
+         
         />
       </div>
     </div>

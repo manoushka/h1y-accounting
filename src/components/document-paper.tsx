@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import './document-paper.css'
 import { cn } from '@/lib/utils'
 import { docLabel, formatAmount, formatDate, formatQty, partyLines, type DocLine, type DocType, type Party, type Payment } from '@/lib/documents'
 
@@ -28,23 +28,7 @@ export type PaperProps = {
   className?: string
 }
 
-function Label({ children }: { children: ReactNode }) {
-  return <div className="text-[10px] leading-4 text-neutral-400">{children}</div>
-}
-
-function ColHead() {
-  return (
-    <>
-      <div className="text-right text-[10px] text-neutral-400 sm:text-left">Qté</div>
-      <div className="hidden text-right text-[10px] text-neutral-400 sm:block">Prix unitaire</div>
-      <div className="text-right text-[10px] text-neutral-400">Montant</div>
-    </>
-  )
-}
-
-const grid = 'grid grid-cols-[1fr_4rem_6rem] gap-x-4 sm:grid-cols-[1fr_5rem_7rem_7rem]'
-
-/** Mise en page d'un devis ou d'une facture, inspirée du devis Anges Québec. */
+/** Mise en page d'un devis ou d'une facture, d'après la soumission Anges Québec (grille de 8 colonnes). */
 export function DocumentPaper(p: PaperProps) {
   // Regroupe les lignes par section (les lignes avant la 1re section forment un groupe sans titre).
   const groups: { title: string | null; items: DocLine[] }[] = []
@@ -59,133 +43,115 @@ export function DocumentPaper(p: PaperProps) {
   const bill = p.billTo ?? {}
   const paid = p.paid ?? 0
   const isInvoice = p.type === 'facture'
+  const legal = [seller.neq && `NEQ ${seller.neq}`, seller.gst_number && `TPS ${seller.gst_number}`, seller.qst_number && `TVQ ${seller.qst_number}`].filter(Boolean)
 
   return (
-    <article className={cn('bg-white px-6 py-8 text-[13px] leading-snug text-neutral-900 sm:px-12 sm:py-12', p.className)}>
-      {/* En-tête */}
-      <header className="grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-10">
-        <div className="min-w-0">
-          <div className="text-3xl font-semibold tracking-tight text-neutral-400 lg:text-[2.5rem] lg:leading-tight">{docLabel[p.type]}</div>
-          <div className="text-3xl font-semibold tracking-tight break-all lg:text-[2.5rem] lg:leading-tight">{p.number ?? 'Brouillon'}</div>
-        </div>
-        <div className="grid min-w-0 grid-cols-2 gap-x-6 gap-y-5 text-[12px]">
-          <div className="flex min-w-0 gap-2">
-            <Label>De</Label>
-            <div className="min-w-0">
-              <div className="font-medium">{seller.name}</div>
-              {partyLines(seller).map((l) => <div key={l}>{l}</div>)}
-            </div>
+    <article className={cn('doc', p.className)}>
+      <div className="doc-page">
+        {/* En-tête */}
+        <header className="doc-grid">
+          <h1 className="doc-title">
+            <span className="doc-gray">{docLabel[p.type]}</span>
+            <br />
+            {p.number ?? 'Brouillon'}
+          </h1>
+          <div className="doc-from">
+            <div><span className="doc-label">De</span>{seller.name}</div>
+            {partyLines(seller).map((l) => <div key={l}>{l}</div>)}
           </div>
-          <div className="flex min-w-0 gap-2">
-            <Label>À</Label>
-            <div className="min-w-0">
-              <div className="font-medium">{bill.company}</div>
-              {partyLines(bill).map((l) => <div key={l}>{l}</div>)}
-            </div>
+          <div className="doc-to">
+            <div><span className="doc-label">À</span>{bill.company}</div>
+            {partyLines(bill).map((l) => <div key={l}>{l}</div>)}
           </div>
-          <div className="flex gap-2">
-            <Label>Date</Label>
-            <div>{formatDate(p.issueDate) || '—'}</div>
+          <div className="doc-date">
+            <span className="doc-label">Date</span>
+            {formatDate(p.issueDate) || '—'}
           </div>
-          {isInvoice && (
-            <div className="flex gap-2">
-              <Label>Échéance</Label>
-              <div>{formatDate(p.dueDate) || '—'}</div>
-            </div>
-          )}
-        </div>
-      </header>
+        </header>
 
-      {/* Lignes */}
-      <section className="mt-14 flex flex-col gap-8">
-        {groups.length === 0 && <div className="py-8 text-center text-neutral-400">Aucune ligne</div>}
-        {groups.map((g, gi) => (
-          <div key={gi} className="break-inside-avoid-page">
-            <div className={cn(grid, 'items-end border-b-2 border-neutral-900 pb-2')}>
-              <div className="text-xl font-semibold tracking-tight sm:text-2xl">{g.title ?? (gi === 0 ? 'Services' : '')}</div>
-              <ColHead />
+        {/* Lignes */}
+        <section className="doc-lines">
+          {groups.length === 0 && <div className="doc-gray" style={{ padding: '2rem 0', textAlign: 'center' }}>Aucune ligne</div>}
+          {groups.map((g, gi) => (
+            <div key={gi} className="doc-group">
+              <div className="doc-grid doc-section">
+                <div className="doc-section-title">{g.title ?? 'Services'}</div>
+                <div className="doc-qty doc-label">Qté</div>
+                <div className="doc-price doc-label">Prix unitaire</div>
+                <div className="doc-amount doc-label">Montant</div>
+              </div>
+              {g.items.map((l, i) => (
+                <div key={i} className="doc-grid doc-row">
+                  <div className="doc-desc">
+                    <div>{l.description}</div>
+                    {l.details && <div className="doc-details">{l.details}</div>}
+                  </div>
+                  <div className="doc-qty">
+                    {formatQty(l.quantity)}
+                    {l.unit ? ` ${l.unit}` : ''}
+                  </div>
+                  <div className="doc-price">{formatAmount(l.unit_price_cents)}</div>
+                  <div className="doc-amount">{formatAmount(Math.round(l.quantity * l.unit_price_cents))}</div>
+                </div>
+              ))}
             </div>
-            {g.items.map((l, i) => (
-              <div key={i} className={cn(grid, 'break-inside-avoid border-b border-neutral-200 py-3')}>
-                <div>
-                  <div>{l.description}</div>
-                  {l.details && <div className="mt-0.5 whitespace-pre-line text-neutral-500">{l.details}</div>}
-                </div>
-                <div className="text-right whitespace-nowrap sm:text-left">
-                  {formatQty(l.quantity)}
-                  {l.unit ? ` ${l.unit}` : ''}
-                </div>
-                <div className="hidden whitespace-nowrap text-right sm:block">{formatAmount(l.unit_price_cents)}</div>
-                <div className="text-right whitespace-nowrap tabular-nums">{formatAmount(Math.round(l.quantity * l.unit_price_cents))}</div>
-              </div>
-            ))}
-          </div>
-        ))}
-      </section>
+          ))}
+        </section>
 
-      {/* Totaux */}
-      <section className="mt-8 ml-auto w-full break-inside-avoid sm:w-1/2">
-        <dl className="flex flex-col gap-1.5 text-[12px]">
-          <div className="flex justify-between"><dt>Sous-total</dt><dd className="tabular-nums">{formatAmount(p.subtotal)}</dd></div>
-          {p.taxable ? (
-            <>
-              <div className="flex justify-between"><dt>TPS (5 %)</dt><dd className="tabular-nums">{formatAmount(p.gst)}</dd></div>
-              <div className="flex justify-between"><dt>TVQ (9,975 %)</dt><dd className="tabular-nums">{formatAmount(p.qst)}</dd></div>
-            </>
-          ) : (
-            <div className="flex justify-between text-neutral-500"><dt>Taxes</dt><dd>Non applicables</dd></div>
-          )}
-        </dl>
-        <div className="mt-3 flex items-baseline justify-between border-t-2 border-neutral-900 pt-3">
-          <span className="text-2xl font-semibold tracking-tight">Total</span>
-          <span className="text-2xl font-semibold tracking-tight tabular-nums">{formatAmount(p.total)}</span>
-        </div>
-        {isInvoice && paid > 0 && (
-          <dl className="mt-3 flex flex-col gap-1.5 text-[12px]">
-            {p.payments?.map((pay) => (
-              <div key={pay.id} className="flex justify-between text-neutral-500">
-                <dt>Paiement du {formatDate(pay.paid_on)}</dt>
-                <dd className="tabular-nums">−{formatAmount(pay.amount_cents)}</dd>
+        {/* Totaux */}
+        <section className="doc-grid doc-totals">
+          <div className="doc-totals-box">
+            <div className="doc-line"><span>Sous-total</span><span>{formatAmount(p.subtotal)}</span></div>
+            {p.taxable ? (
+              <>
+                <div className="doc-line"><span>TPS (5 %)</span><span>{formatAmount(p.gst)}</span></div>
+                <div className="doc-line"><span>TVQ (9,975 %)</span><span>{formatAmount(p.qst)}</span></div>
+              </>
+            ) : (
+              <div className="doc-line doc-gray"><span>Taxes</span><span>Non applicables</span></div>
+            )}
+            <div className="doc-total"><span>Total</span><span>{formatAmount(p.total)}</span></div>
+            {isInvoice && paid > 0 && (
+              <>
+                {p.payments?.map((pay) => (
+                  <div key={pay.id} className="doc-line doc-gray">
+                    <span>Paiement du {formatDate(pay.paid_on)}</span>
+                    <span>−{formatAmount(pay.amount_cents)}</span>
+                  </div>
+                ))}
+                <div className="doc-line" style={{ fontWeight: 600 }}><span>Solde dû</span><span>{formatAmount(p.total - paid)}</span></div>
+              </>
+            )}
+            {!isInvoice && p.depositPct ? (
+              <div className="doc-gray">Acompte de {p.depositPct} % à l’acceptation : {formatAmount(Math.round((p.total * p.depositPct) / 100))} (taxes incluses)</div>
+            ) : null}
+            {p.acceptedAt && (
+              <div style={{ marginTop: 8 }}>
+                Accepté par {p.acceptedName} le {formatDate(p.acceptedAt)}.
               </div>
-            ))}
-            <div className="flex justify-between font-semibold"><dt>Solde dû</dt><dd className="tabular-nums">{formatAmount(p.total - paid)}</dd></div>
-          </dl>
+            )}
+          </div>
+        </section>
+
+        {/* Pied de page : un seul gris */}
+        {(p.notes || p.terms || (p.legalFooter && legal.length > 0)) && (
+          <footer className="doc-footer">
+            {p.notes && (
+              <div>
+                <strong>Notes : </strong>
+                <span style={{ whiteSpace: 'pre-line' }}>{p.notes}</span>
+              </div>
+            )}
+            {p.terms && (
+              <div>
+                <strong>{isInvoice ? 'Conditions' : 'Conditions de la proposition'}</strong>
+                <div style={{ whiteSpace: 'pre-line' }}>{p.terms}</div>
+              </div>
+            )}
+            {p.legalFooter && legal.length > 0 && <div>{legal.join(' · ')}</div>}
+          </footer>
         )}
-        {!isInvoice && p.depositPct ? (
-          <div className="mt-3 text-[12px] text-neutral-500">
-            Acompte de {p.depositPct} % à l’acceptation : {formatAmount(Math.round((p.total * p.depositPct) / 100))} (taxes incluses)
-          </div>
-        ) : null}
-      </section>
-
-      {p.acceptedAt && (
-        <div className="mt-8 rounded-md border border-emerald-300 bg-emerald-50 px-4 py-3 text-[12px] text-emerald-900">
-          Accepté par <strong>{p.acceptedName}</strong> le {formatDate(p.acceptedAt)}.
-        </div>
-      )}
-
-      {/* Notes et conditions */}
-      {(p.notes || p.terms) && (
-        <footer className="mt-12 flex flex-col gap-4 border-t border-neutral-200 pt-6 text-[11px] leading-relaxed text-neutral-500">
-          {p.notes && (
-            <div>
-              <span className="font-semibold">Notes : </span>
-              <span className="whitespace-pre-line">{p.notes}</span>
-            </div>
-          )}
-          {p.terms && (
-            <div>
-              <div className="mb-1 font-semibold">{isInvoice ? 'Conditions' : 'Conditions de la proposition'}</div>
-              <div className="whitespace-pre-line">{p.terms}</div>
-            </div>
-          )}
-        </footer>
-      )}
-      {p.legalFooter && (seller.neq || seller.gst_number || seller.qst_number) && (
-        <div className="mt-8 border-t border-neutral-200 pt-3 text-[10px] text-neutral-400">
-          {[seller.neq && `NEQ ${seller.neq}`, seller.gst_number && `TPS ${seller.gst_number}`, seller.qst_number && `TVQ ${seller.qst_number}`].filter(Boolean).join(' · ')}
-        </div>
-      )}
+      </div>
     </article>
   )
 }

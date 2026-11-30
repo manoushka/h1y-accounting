@@ -1,0 +1,119 @@
+/*
+ * Mise en page des devis et factures — d'après la soumission Anges Québec (Figma).
+ * Grille : 8 colonnes, gouttières de 40 px, page de 1195 px de large (marges 41 px).
+ * --u = 1 px de la maquette, mis à l'échelle de la largeur réelle du document.
+ */
+.doc {
+  container: doc / inline-size;
+  background: #fff;
+  color: #111;
+  --g: #9a9a9a; /* un seul gris : sur-titres, libellés, détails, pied de page */
+}
+.doc-page {
+  --u: calc(100cqw / 1195);
+  padding: max(24px, calc(var(--u) * 72)) max(16px, calc(var(--u) * 41));
+  font-size: max(12px, calc(var(--u) * 21));
+  line-height: 1.2;
+  letter-spacing: -0.005em;
+}
+.doc-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  column-gap: max(12px, calc(var(--u) * 40));
+}
+.doc-label {
+  display: inline-block;
+  min-width: max(30px, calc(var(--u) * 71));
+  font-size: max(9px, calc(var(--u) * 13));
+  color: var(--g);
+  vertical-align: top;
+  line-height: 1.6;
+}
+.doc-gray { color: var(--g); }
+
+/* En-tête */
+.doc-title {
+  grid-column: 1 / 5;
+  font-size: max(34px, calc(var(--u) * 74));
+  line-height: 0.95;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+}
+.doc-from { grid-column: 5 / 7; }
+.doc-to { grid-column: 7 / 9; }
+.doc-date { grid-column: 5 / 9; margin-top: max(16px, calc(var(--u) * 60)); white-space: nowrap; }
+
+/* Sections et lignes */
+.doc-lines { margin-top: max(40px, calc(var(--u) * 220)); }
+.doc-group + .doc-group { margin-top: max(28px, calc(var(--u) * 60)); }
+.doc-section {
+  align-items: end;
+  padding-bottom: max(8px, calc(var(--u) * 26));
+  border-bottom: 2px solid #111;
+  break-after: avoid;
+}
+.doc-section-title {
+  grid-column: 1 / 5;
+  font-size: max(22px, calc(var(--u) * 49));
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.doc-row {
+  padding: max(10px, calc(var(--u) * 28)) 0;
+  break-inside: avoid;
+}
+/* Filet seulement entre deux lignes d'une même section (comme la maquette) */
+.doc-row + .doc-row { border-top: 1px solid #111; }
+.doc-desc { grid-column: 1 / 5; }
+.doc-qty { grid-column: 5 / 7; white-space: nowrap; }
+.doc-price { grid-column: 7 / 8; white-space: nowrap; }
+.doc-amount { grid-column: 8 / 9; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.doc-details { margin-top: max(2px, calc(var(--u) * 6)); color: var(--g); white-space: pre-line; }
+
+/* Totaux */
+.doc-totals { margin-top: max(24px, calc(var(--u) * 50)); break-inside: avoid; }
+.doc-totals-box { grid-column: 5 / 9; display: flex; flex-direction: column; gap: max(4px, calc(var(--u) * 8)); }
+.doc-totals-box .doc-line { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.doc-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: max(8px, calc(var(--u) * 16));
+  padding-top: max(10px, calc(var(--u) * 24));
+  border-top: 2px solid #111;
+  font-size: max(22px, calc(var(--u) * 49));
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1;
+}
+
+/* Pied de page : tout dans le même gris */
+.doc-footer {
+  margin-top: max(32px, calc(var(--u) * 90));
+  padding-top: max(16px, calc(var(--u) * 32));
+  border-top: 1px solid #e2e2e2;
+  color: var(--g);
+  font-size: max(10px, calc(var(--u) * 16));
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: max(10px, calc(var(--u) * 20));
+  break-inside: avoid;
+}
+.doc-footer strong { font-weight: 600; color: var(--g); }
+
+/* Petit écran (aperçu sur téléphone) */
+@container doc (max-width: 599px) {
+  .doc-title { grid-column: 1 / -1; margin-bottom: 24px; white-space: normal; }
+  .doc-from { grid-column: 1 / 5; }
+  .doc-to { grid-column: 5 / 9; }
+  .doc-date { grid-column: 1 / -1; }
+  .doc-desc, .doc-section-title { grid-column: 1 / -1; }
+  .doc-section .doc-qty, .doc-section .doc-price, .doc-section .doc-amount { display: none; }
+  .doc-row .doc-qty { grid-column: 1 / 4; margin-top: 6px; }
+  .doc-row .doc-price { grid-column: 4 / 7; margin-top: 6px; }
+  .doc-row .doc-amount { grid-column: 7 / 9; margin-top: 6px; }
+  .doc-totals-box { grid-column: 1 / -1; }
+}

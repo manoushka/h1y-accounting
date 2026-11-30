@@ -7,9 +7,13 @@ import { api, useApi } from '@/lib/api'
 import { provinces } from '@/lib/labels'
 
 type S = Record<string, string | null>
+type Counters = { year: number; facture: { next: number; preview: string }; devis: { next: number; preview: string } }
+const preview = (type: 'facture' | 'devis', year: number, n: string) => `H1Y-${type === 'devis' ? 'D' : ''}${year}-${String(Number(n) || 1).padStart(2, '0')}`
 
 export function SettingsPage() {
   const { data } = useApi<S>('/settings')
+  const { data: counters, reload: reloadCounters } = useApi<Counters>('/documents/counters')
+  const [next, setNext] = useState<{ facture: string; devis: string }>({ facture: '', devis: '' })
   const [v, setV] = useState<S>({})
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -18,6 +22,9 @@ export function SettingsPage() {
   useEffect(() => {
     if (data) setV(data)
   }, [data])
+  useEffect(() => {
+    if (counters) setNext({ facture: String(counters.facture.next), devis: String(counters.devis.next) })
+  }, [counters])
 
   const bind = (k: string) => ({
     value: v[k] ?? '',
@@ -33,6 +40,8 @@ export function SettingsPage() {
     setError(null)
     try {
       setV(await api<S>('/settings', { method: 'PUT', body: v }))
+      await api('/documents/counters', { method: 'PUT', body: { facture: Number(next.facture), devis: Number(next.devis) } })
+      reloadCounters()
       setSaved(true)
     } catch (err) {
       setError((err as Error).message)
@@ -82,9 +91,26 @@ export function SettingsPage() {
           </div>
         </Card>
 
+        {counters && (
+          <Card className="gap-5">
+            <div>
+              <h2 className="font-semibold">Numérotation {counters.year}</h2>
+              <p className="text-sm text-muted-foreground">Le numéro est attribué à l’envoi. Le compteur repart à 01 chaque année ; un numéro déjà utilisé est sauté automatiquement.</p>
+            </div>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field label="Prochaine facture" hint={preview('facture', counters.year, next.facture)}>
+                <Input type="number" min={1} className="w-28" value={next.facture} onChange={(e) => { setSaved(false); setNext((n) => ({ ...n, facture: e.target.value })) }} />
+              </Field>
+              <Field label="Prochain devis" hint={preview('devis', counters.year, next.devis)}>
+                <Input type="number" min={1} className="w-28" value={next.devis} onChange={(e) => { setSaved(false); setNext((n) => ({ ...n, devis: e.target.value })) }} />
+              </Field>
+            </div>
+          </Card>
+        )}
+
         <Card className="gap-5">
           <h2 className="font-semibold">Factures</h2>
-          <Field label="Délai de paiement (jours)"><Input type="number" min={0} className="w-28" {...bind('payment_terms_days')} /></Field>
+          <Field label="Délai de paiement (jours)" hint="Sert au suivi des retards dans le portail. Sur la facture, le délai figure dans les conditions."><Input type="number" min={0} className="w-28" {...bind('payment_terms_days')} /></Field>
           <Field label="Notes par défaut"><Textarea rows={2} {...bind('invoice_notes')} /></Field>
           <Field label="Conditions par défaut"><Textarea rows={3} {...bind('invoice_terms')} /></Field>
         </Card>
