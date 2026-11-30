@@ -15,5 +15,8 @@
       "migrations_dir": "migrations"
     }
   ],
+  "vars": {
+    "GOOGLE_CLIENT_ID": "REMPLACER_PAR_CLIENT_ID"
+  },
   "observability": { "enabled": true }
 }

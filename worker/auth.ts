@@ -1,0 +1,105 @@
+import { Hono, type MiddlewareHandler } from 'hono'
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
+import type { AppEnv } from './types'
+
+const SESSION_COOKIE = 'h1y_session'
+const STATE_COOKIE = 'h1y_oauth_state'
+const SESSION_DAYS = 30
+
+function randomToken(bytes = 32) {
+  const buf = crypto.getRandomValues(new Uint8Array(bytes))
+  return btoa(String.fromCharCode(...buf)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+function callbackUrl(reqUrl: string) {
+  return new URL('/api/auth/callback', reqUrl).toString()
+}
+
+function decodeJwtPayload(jwt: string): Record<string, unknown> {
+  const part = jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+  const json = atob(part.padEnd(part.length + ((4 - (part.length % 4)) % 4), '='))
+  return JSON.parse(new TextDecoder().decode(Uint8Array.from(json, (ch) => ch.charCodeAt(0))))
+}
+
+export const auth = new Hono<AppEnv>()
+
+auth.get('/login', (c) => {
+  const state = randomToken(16)
+  setCookie(c, STATE_COOKIE, state, { httpOnly: true, secure: true, sameSite: 'Lax', path: '/api/auth', maxAge: 600 })
+  const params = new URLSearchParams({
+    client_id: c.env.GOOGLE_CLIENT_ID,
+    redirect_uri: callbackUrl(c.req.url),
+    response_type: 'code',
+    scope: 'openid email profile',
+    state,
+    prompt: 'select_account',
+  })
+  return c.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params}`)
+})
+
+auth.get('/callback', async (c) => {
+  const fail = (reason: string) => c.redirect(`/?erreur=${encodeURIComponent(reason)}`)
+  const { code, state, error } = c.req.query()
+  const expected = getCookie(c, STATE_COOKIE)
+  deleteCookie(c, STATE_COOKIE, { path: '/api/auth' })
+  if (error) return fail('annule')
+  if (!code || !state || !expected || state !== expected) return fail('etat')
+
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      code,
+      client_id: c.env.GOOGLE_CLIENT_ID,
+      client_secret: c.env.GOOGLE_CLIENT_SECRET,
+      redirect_uri: callbackUrl(c.req.url),
+      grant_type: 'authorization_code',
+    }),
+  })
+  if (!res.ok) return fail('google')
+  const { id_token } = await res.json<{ id_token?: string }>()
+  if (!id_token) return fail('google')
+
+  // Jeton reçu directement de Google par HTTPS : on lit son contenu.
+  const claims = decodeJwtPayload(id_token)
+  const email = String(claims.email ?? '').toLowerCase()
+  if (claims.aud !== c.env.GOOGLE_CLIENT_ID || claims.email_verified !== true || !email) return fail('google')
+
+  const user = await c.env.DB.prepare('SELECT id FROM users WHERE lower(email) = ?').bind(email).first<{ id: number }>()
+  if (!user) return fail('non_autorise')
+
+  const token = randomToken()
+  const expires = new Date(Date.now() + SESSION_DAYS * 86400_000).toISOString()
+  await c.env.DB.batch([
+    c.env.DB.prepare("DELETE FROM sessions WHERE expires_at < datetime('now')"),
+    c.env.DB.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)').bind(token, user.id, expires),
+  ])
+  setCookie(c, SESSION_COOKIE, token, {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'Lax',
+    path: '/',
+    maxAge: SESSION_DAYS * 86400,
+  })
+  return c.redirect('/')
+})
+
+auth.post('/logout', async (c) => {
+  const token = getCookie(c, SESSION_COOKIE)
+  if (token) await c.env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(token).run()
+  deleteCookie(c, SESSION_COOKIE, { path: '/' })
+  return c.json({ ok: true })
+})
+
+export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const token = getCookie(c, SESSION_COOKIE)
+  if (!token) return c.json({ error: 'non_connecte' }, 401)
+  const user = await c.env.DB.prepare(
+    "SELECT u.id, u.code, u.name, u.email FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires_at > ?",
+  )
+    .bind(token, new Date().toISOString())
+    .first<AppEnv['Variables']['user']>()
+  if (!user) return c.json({ error: 'non_connecte' }, 401)
+  c.set('user', user)
+  await next()
+}
