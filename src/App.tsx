@@ -33,7 +33,7 @@ export default function App() {
   return (
     <div className="flex min-h-svh">
       <aside className="hidden w-60 shrink-0 border-r bg-sidebar p-4 md:block">
-        <div className="mb-6 px-2 text-lg font-semibold tracking-tight">H1Y</div>
+        <div className="mb-6 px-2 text-lg font-semibold tracking-tight">Studio H1Y</div>
         <nav className="flex flex-col gap-1">
           {sections.map(({ label, icon: Icon }) => (
             <span key={label} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-sidebar-foreground/60">
@@ -45,7 +45,7 @@ export default function App() {
       </aside>
 
       <main className="flex-1 p-6 md:p-10">
-        <h1 className="text-2xl font-semibold tracking-tight">Portail H1Y</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Studio H1Y</h1>
         <p className="mt-1 text-muted-foreground">Étape 0 — le squelette est en ligne.</p>
 
         <Card className="mt-8 max-w-xl">
