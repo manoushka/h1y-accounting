@@ -762,7 +762,7 @@ export function ExpenseSheet({
               {file ? (
                 <button type="button" className="text-xs underline" onClick={(e) => { e.preventDefault(); setFile(null) }}>Enlever</button>
               ) : (
-                <span className="text-xs">→ Drive / {drive?.folder_name} / {type === 'pigiste' ? 'Pigistes' : 'Dépenses'}</span>
+                <span className="text-xs">→ Drive / {drive?.folder_name} / {f.date.slice(0, 4)} / {type === 'pigiste' ? 'Pigistes' : 'Dépenses'}</span>
               )}
               <input type="file" accept="application/pdf,image/*" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
             </label>
@@ -932,7 +932,7 @@ export function DriveSettings() {
       {!status.connected ? (
         <>
           <p className="text-muted-foreground">
-            Les reçus et factures joints aux dépenses sont rangés dans un dossier de votre Google Drive (sous-dossiers « Dépenses / 2026 » et « Pigistes / 2026 »).
+            Les reçus et factures joints aux dépenses sont rangés dans un dossier de votre Google Drive (un sous-dossier par année : « 2026 / Dépenses », « 2026 / Pigistes »…).
             Le portail ne voit que les fichiers qu’il a lui-même créés.
           </p>
           <div><Button render={<a href="/api/auth/drive" />}>Connecter Google Drive</Button></div>

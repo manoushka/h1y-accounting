@@ -286,7 +286,7 @@ expenses.post('/:id{[0-9]+}/file', async (c) => {
   const name = `${e.date} — ${who}${e.vendor_invoice_no ? ` ${e.vendor_invoice_no}` : ''} — ${amount} $${ext}`.replace(/[\\/:*?"<>|]/g, '-')
   const folder = e.type === 'pigiste' ? 'Pigistes' : 'Dépenses'
   try {
-    const up = await uploadToDrive(c.env, file, name, [folder, String(e.date).slice(0, 4)])
+    const up = await uploadToDrive(c.env, file, name, [String(e.date).slice(0, 4), folder])
     if (e.file_key) await trashOnDrive(c.env, String(e.file_key))
     await c.env.DB.prepare("UPDATE expenses SET file_key = ?, file_name = ?, file_url = ?, updated_at = datetime('now') WHERE id = ?")
       .bind(up.id, up.name, up.webViewLink, id)
