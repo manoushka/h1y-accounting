@@ -405,9 +405,9 @@ documents.delete('/:id{[0-9]+}', async (c) => {
   return c.json({ ok: true })
 })
 
-/** Factures : H1Y-2026-09 (compteur par année). Devis : H1Y-DV-0001 (suite continue, comme les notes de frais). */
+/** Factures : H1Y-2026-009 (compteur par année). Devis : H1Y-DV-0001 (suite continue, comme les notes de frais). */
 export function formatNumber(type: DocType, year: number, n: number) {
-  return type === 'devis' ? `H1Y-DV-${String(n).padStart(4, '0')}` : `H1Y-${year}-${String(n).padStart(2, '0')}`
+  return type === 'devis' ? `H1Y-DV-${String(n).padStart(4, '0')}` : `H1Y-${year}-${String(n).padStart(3, '0')}`
 }
 /** Les devis ont un seul compteur (année 0) ; les factures, un par année. */
 const counterYear = (type: DocType, year: number) => (type === 'devis' ? 0 : year)

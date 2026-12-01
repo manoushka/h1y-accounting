@@ -13,7 +13,7 @@ type Counter = { next: number; preview: string }
 type Counters = { year: number; facture: Counter; devis: Counter; note_frais: Counter }
 const pad = (n: string, w: number) => String(Number(n) || 1).padStart(w, '0')
 const preview = (type: 'facture' | 'devis' | 'note_frais', year: number, n: string) =>
-  type === 'facture' ? `H1Y-${year}-${pad(n, 2)}` : type === 'devis' ? `H1Y-DV-${pad(n, 4)}` : `H1Y-NF-${pad(n, 4)}`
+  type === 'facture' ? `H1Y-${year}-${pad(n, 3)}` : type === 'devis' ? `H1Y-DV-${pad(n, 4)}` : `H1Y-NF-${pad(n, 4)}`
 
 export function SettingsPage() {
   const { data } = useApi<S>('/settings')
@@ -115,7 +115,7 @@ export function SettingsPage() {
             <div>
               <h2 className="font-semibold">Numérotation</h2>
               <p className="text-sm text-muted-foreground">
-                Factures : numéro attribué à l’envoi, compteur qui repart à 01 chaque année. Devis : attribué à l’envoi, suite continue.
+                Factures : numéro attribué à l’envoi, compteur qui repart à 001 chaque année. Devis : attribué à l’envoi, suite continue.
                 Notes de frais : attribué à la création, suite continue. Un numéro déjà utilisé est sauté automatiquement.
               </p>
             </div>
