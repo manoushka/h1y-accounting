@@ -1,80 +1,82 @@
 /*
- * Mise en page des devis et factures — d'après la soumission Anges Québec (Figma).
- * Grille : 8 colonnes, gouttières de 40 px, page de 1195 px de large (marges 41 px).
+ * Mise en page des devis et factures — miroir du gabarit Figma « Templates » (Documents H1Y).
+ * Page de 1190 px, marges de 40 px, colonnes 536 / 246 / 104 / 104, gouttières de 40 px.
  * --u = 1 px de la maquette, mis à l'échelle de la largeur réelle du document.
  */
 .doc {
   container: doc / inline-size;
   background: #fff;
-  color: #111;
-  --g: #9a9a9a; /* un seul gris : sur-titres, libellés, détails, pied de page */
+  color: #000;
+  font-family: 'Inter Variable', Inter, ui-sans-serif, system-ui, sans-serif;
+  --gray: #888;        /* color/gris : libellés, détails, pied de page */
+  --gray-title: #aaa;  /* color/gris-titre : « Devis » / « Facture » */
+  --rule-light: #ddd;  /* color/filet-clair */
 }
 .doc-page {
-  --u: calc(100cqw / 1195);
-  padding: max(24px, calc(var(--u) * 72)) max(16px, calc(var(--u) * 41));
-  font-size: max(12px, calc(var(--u) * 21));
+  --u: calc(100cqw / 1190);
+  padding: max(20px, calc(var(--u) * 40));
+  font-size: max(12px, calc(var(--u) * 20));   /* type/texte */
   line-height: 1.2;
   letter-spacing: -0.005em;
 }
 .doc-grid {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
-  column-gap: max(12px, calc(var(--u) * 40));
+  column-gap: max(10px, calc(var(--u) * 40));
 }
 .doc-label {
   display: inline-block;
-  min-width: max(30px, calc(var(--u) * 71));
-  font-size: max(9px, calc(var(--u) * 13));
-  color: var(--g);
+  min-width: max(28px, calc(var(--u) * 40));
+  font-size: max(9px, calc(var(--u) * 14));    /* type/libelle */
+  color: var(--gray);
   vertical-align: top;
   line-height: 1.6;
 }
-.doc-gray { color: var(--g); }
+.doc-gray { color: var(--gray); }
 
 /* En-tête */
 .doc-title {
   grid-column: 1 / 5;
-  font-size: max(34px, calc(var(--u) * 74));
+  font-size: max(30px, calc(var(--u) * 79));   /* type/titre */
   line-height: 0.95;
-  font-weight: 600;
-  letter-spacing: -0.04em;
+  font-weight: 500;
+  letter-spacing: -0.03em;
   white-space: nowrap;
 }
+.doc-title .doc-gray { color: var(--gray-title); }
+.doc-title-num { display: block; margin-top: max(6px, calc(var(--u) * 20)); }
 .doc-from { grid-column: 5 / 7; }
 .doc-to { grid-column: 7 / 9; }
-.doc-date { grid-column: 5 / 9; margin-top: max(16px, calc(var(--u) * 60)); white-space: nowrap; }
+.doc-party-addr { margin-top: max(2px, calc(var(--u) * 4)); }
+.doc-date { grid-column: 5 / 9; margin-top: max(14px, calc(var(--u) * 46)); white-space: nowrap; }
 
 /* Sections et lignes */
-.doc-lines { margin-top: max(40px, calc(var(--u) * 220)); }
-.doc-group + .doc-group { margin-top: max(28px, calc(var(--u) * 60)); }
-.doc-section {
-  align-items: end;
-  padding-bottom: max(8px, calc(var(--u) * 26));
-  border-bottom: 2px solid #111;
-  break-after: avoid;
-}
+.doc-lines { margin-top: max(40px, calc(var(--u) * 240)); }   /* espace/en-tete */
+.doc-group + .doc-group { margin-top: max(24px, calc(var(--u) * 60)); }  /* espace/section */
+.doc-section { align-items: end; break-after: avoid; }
 .doc-section-title {
   grid-column: 1 / 5;
-  font-size: max(22px, calc(var(--u) * 49));
+  font-size: max(22px, calc(var(--u) * 50));   /* type/section */
   line-height: 1;
-  font-weight: 600;
-  letter-spacing: -0.025em;
+  font-weight: 500;
+  letter-spacing: -0.02em;
 }
+/* Chaque ligne : filet noir de 2 px au-dessus, 30 px d'air, 30 px entre les lignes */
 .doc-row {
-  padding: max(10px, calc(var(--u) * 28)) 0;
+  margin-top: max(10px, calc(var(--u) * 30));
+  padding-top: max(10px, calc(var(--u) * 30));
+  border-top: 2px solid #000;
   break-inside: avoid;
 }
-/* Filet seulement entre deux lignes d'une même section (comme la maquette) */
-.doc-row + .doc-row { border-top: 1px solid #111; }
 .doc-desc { grid-column: 1 / 5; }
 .doc-qty { grid-column: 5 / 7; white-space: nowrap; }
 .doc-price { grid-column: 7 / 8; white-space: nowrap; }
 .doc-amount { grid-column: 8 / 9; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.doc-details { margin-top: max(2px, calc(var(--u) * 6)); color: var(--g); white-space: pre-line; }
+.doc-details { margin-top: max(2px, calc(var(--u) * 6)); color: var(--gray); white-space: pre-line; }
 
-/* Totaux */
-.doc-totals { margin-top: max(24px, calc(var(--u) * 50)); break-inside: avoid; }
-.doc-totals-box { grid-column: 5 / 9; display: flex; flex-direction: column; gap: max(4px, calc(var(--u) * 8)); }
+/* Totaux : colonnes 5 à 8 */
+.doc-totals { margin-top: max(24px, calc(var(--u) * 60)); break-inside: avoid; }
+.doc-totals-box { grid-column: 5 / 9; display: flex; flex-direction: column; gap: max(3px, calc(var(--u) * 6)); }
 .doc-totals-box .doc-line { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
 .doc-total {
   display: flex;
@@ -82,27 +84,27 @@
   align-items: baseline;
   margin-top: max(8px, calc(var(--u) * 16));
   padding-top: max(10px, calc(var(--u) * 24));
-  border-top: 2px solid #111;
-  font-size: max(22px, calc(var(--u) * 49));
-  font-weight: 600;
-  letter-spacing: -0.025em;
+  border-top: 2px solid #000;
+  font-size: max(22px, calc(var(--u) * 50));
+  font-weight: 500;
+  letter-spacing: -0.02em;
   line-height: 1;
 }
 
-/* Pied de page : tout dans le même gris */
+/* Pied de page : un seul gris */
 .doc-footer {
-  margin-top: max(32px, calc(var(--u) * 90));
-  padding-top: max(16px, calc(var(--u) * 32));
-  border-top: 1px solid #e2e2e2;
-  color: var(--g);
-  font-size: max(10px, calc(var(--u) * 16));
-  line-height: 1.45;
+  margin-top: max(32px, calc(var(--u) * 120));  /* espace/pied */
+  padding-top: max(16px, calc(var(--u) * 40));
+  border-top: 2px solid var(--rule-light);
+  color: var(--gray);
+  font-size: max(10px, calc(var(--u) * 20));
+  line-height: 1.35;
   display: flex;
   flex-direction: column;
-  gap: max(10px, calc(var(--u) * 20));
+  gap: max(10px, calc(var(--u) * 30));
   break-inside: avoid;
 }
-.doc-footer strong { font-weight: 600; color: var(--g); }
+.doc-footer strong { display: block; font-weight: 700; color: var(--gray); }
 
 /* Petit écran (aperçu sur téléphone) */
 @container doc (max-width: 599px) {

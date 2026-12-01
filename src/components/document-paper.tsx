@@ -52,16 +52,15 @@ export function DocumentPaper(p: PaperProps) {
         <header className="doc-grid">
           <h1 className="doc-title">
             <span className="doc-gray">{docLabel[p.type]}</span>
-            <br />
-            {p.number ?? 'Brouillon'}
+            <span className="doc-title-num">{p.number ?? 'Brouillon'}</span>
           </h1>
           <div className="doc-from">
             <div><span className="doc-label">De</span>{seller.name}</div>
-            {partyLines(seller).map((l) => <div key={l}>{l}</div>)}
+            <div className="doc-party-addr">{partyLines(seller).map((l) => <div key={l}>{l}</div>)}</div>
           </div>
           <div className="doc-to">
             <div><span className="doc-label">À</span>{bill.company}</div>
-            {partyLines(bill).map((l) => <div key={l}>{l}</div>)}
+            <div className="doc-party-addr">{partyLines(bill).map((l) => <div key={l}>{l}</div>)}</div>
           </div>
           <div className="doc-date">
             <span className="doc-label">Date</span>
@@ -138,7 +137,7 @@ export function DocumentPaper(p: PaperProps) {
           <footer className="doc-footer">
             {p.notes && (
               <div>
-                <strong>Notes : </strong>
+                <strong>Notes</strong>
                 <span style={{ whiteSpace: 'pre-line' }}>{p.notes}</span>
               </div>
             )}
