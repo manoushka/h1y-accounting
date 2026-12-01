@@ -9,14 +9,13 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
 import { ErrorText, Field, PageHeader } from '@/components/page'
 import { DocumentPaper, sellerFromSettings } from '@/components/document-paper'
 import { api, useApi } from '@/lib/api'
-import { attributionOptions, docLabel, docPath, totals, units, type DocFull, type DocLine, type DocType } from '@/lib/documents'
+import { attributionLabel, attributionOptions, docLabel, docPath, totals, units, type DocFull, type DocLine, type DocType } from '@/lib/documents'
 import { cn, formatMoney } from '@/lib/utils'
 import type { Client } from '@/pages/clients'
 import type { Project } from '@/pages/projects'
 
 type EditLine = {
   key: string
-  kind: 'item' | 'section'
   description: string
   details: string
   quantity: string
@@ -24,6 +23,9 @@ type EditLine = {
   price: string // en dollars, tel que tapé
   julien_pct: number
 }
+
+/** Un bloc de l'éditeur : une section (titre facultatif) et ses lignes. */
+type EditSection = { key: string; title: string; lines: EditLine[] }
 
 const NEW_PROJECT = '__nouveau__'
 let keySeq = 0
@@ -39,8 +41,8 @@ const toQty = (s: string) => {
 }
 const fromCents = (c: number) => (c / 100).toFixed(2).replace(/\.00$/, '').replace('.', ',')
 
-const blankItem = (): EditLine => ({ key: newKey(), kind: 'item', description: '', details: '', quantity: '1', unit: 'h', price: '', julien_pct: 50 })
-const blankSection = (): EditLine => ({ key: newKey(), kind: 'section', description: '', details: '', quantity: '', unit: '', price: '', julien_pct: 50 })
+const blankItem = (): EditLine => ({ key: newKey(), description: '', details: '', quantity: '1', unit: 'h', price: '', julien_pct: 50 })
+const blankSection = (): EditSection => ({ key: newKey(), title: '', lines: [blankItem()] })
 
 const todayIso = () => new Date().toISOString().slice(0, 10)
 const addDays = (date: string, days: number) => {
@@ -49,56 +51,63 @@ const addDays = (date: string, days: number) => {
   return d.toISOString().slice(0, 10)
 }
 
-function toDocLines(lines: EditLine[]): DocLine[] {
-  return lines.map((l) => ({
-    kind: l.kind,
-    description: l.description,
-    details: l.details || null,
-    quantity: l.kind === 'item' ? toQty(l.quantity) : 0,
-    unit: l.kind === 'item' ? l.unit || null : null,
-    unit_price_cents: l.kind === 'item' ? toCents(l.price) : 0,
-    amount_cents: l.kind === 'item' ? Math.round(toQty(l.quantity) * toCents(l.price)) : 0,
-    julien_pct: l.julien_pct,
-  }))
+/** Sections de l'éditeur → lignes à plat (un marqueur de section devant chaque bloc). */
+function toDocLines(sections: EditSection[]): DocLine[] {
+  const out: DocLine[] = []
+  for (const s of sections) {
+    out.push({ kind: 'section', description: s.title.trim(), details: null, quantity: 0, unit: null, unit_price_cents: 0, amount_cents: 0, julien_pct: 50 })
+    for (const l of s.lines) {
+      out.push({
+        kind: 'item',
+        description: l.description,
+        details: l.details || null,
+        quantity: toQty(l.quantity),
+        unit: l.unit || null,
+        unit_price_cents: toCents(l.price),
+        amount_cents: Math.round(toQty(l.quantity) * toCents(l.price)),
+        julien_pct: l.julien_pct,
+      })
+    }
+  }
+  return out
 }
 
+/** Lignes à plat → sections (les lignes avant la 1re section forment un bloc sans titre). */
+function toSections(lines: DocLine[]): EditSection[] {
+  const out: EditSection[] = []
+  for (const l of lines) {
+    if (l.kind === 'section') out.push({ key: newKey(), title: l.description, lines: [] })
+    else {
+      if (!out.length) out.push({ key: newKey(), title: '', lines: [] })
+      out[out.length - 1].lines.push({
+        key: newKey(),
+        description: l.description,
+        details: l.details ?? '',
+        quantity: String(l.quantity).replace('.', ','),
+        unit: l.unit ?? '',
+        price: fromCents(l.unit_price_cents),
+        julien_pct: l.julien_pct,
+      })
+    }
+  }
+  return out.length ? out : [blankSection()]
+}
+
+/** Julien / Manon / 50/50. Un % personnalisé existant est conservé (modifiable depuis la fiche). */
 function AttributionSelect({ value, onChange }: { value: number; onChange: (v: number) => void }) {
   const preset = attributionOptions.some((o) => o.value === value)
-  const [custom, setCustom] = useState(!preset)
   return (
-    <div className="flex gap-1">
-      <NativeSelect
-        aria-label="Attribution"
-        value={custom ? 'custom' : String(value)}
-        onChange={(e) => {
-          if (e.target.value === 'custom') setCustom(true)
-          else {
-            setCustom(false)
-            onChange(Number(e.target.value))
-          }
-        }}
-        className="h-8 text-xs md:text-xs"
-      >
-        {attributionOptions.map((o) => (
-          <option key={o.value} value={o.value}>{o.label}</option>
-        ))}
-        <option value="custom">% personnalisé</option>
-      </NativeSelect>
-      {custom && (
-        <Input
-          aria-label="% Julien"
-          title="% pour Julien (le reste va à Manon)"
-          type="number"
-          min={0}
-          max={100}
-          value={value}
-          onChange={(e) => onChange(Math.min(100, Math.max(0, Number(e.target.value))))}
-          className="h-8 w-16 text-xs md:text-xs"
-        />
-      )}
-    </div>
+    <NativeSelect aria-label="Attribution" value={String(value)} onChange={(e) => onChange(Number(e.target.value))} className="px-2 pr-6">
+      {attributionOptions.map((o) => (
+        <option key={o.value} value={o.value}>{o.label}</option>
+      ))}
+      {!preset && <option value={value}>{attributionLabel(value)}</option>}
+    </NativeSelect>
   )
 }
+
+/** Colonnes de l'éditeur : description | qté | unité | prix | montant | attribution | actions */
+const cols = 'lg:grid-cols-[minmax(0,1fr)_3.25rem_3.75rem_6.25rem_7.5rem_6.5rem_4.5rem]'
 
 export function DocumentEditor({ type }: { type: DocType }) {
   const { id } = useParams()
@@ -119,7 +128,7 @@ export function DocumentEditor({ type }: { type: DocType }) {
   const [depositPct, setDepositPct] = useState('')
   const [notes, setNotes] = useState('')
   const [terms, setTerms] = useState('')
-  const [lines, setLines] = useState<EditLine[]>([blankItem()])
+  const [sections, setSections] = useState<EditSection[]>([blankSection()])
   const [ready, setReady] = useState(!id)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -169,24 +178,11 @@ export function DocumentEditor({ type }: { type: DocType }) {
     setDepositPct(existing.deposit_pct != null ? String(existing.deposit_pct) : '')
     setNotes(existing.notes ?? '')
     setTerms(existing.terms ?? '')
-    setLines(
-      existing.lines.length
-        ? existing.lines.map((l) => ({
-            key: newKey(),
-            kind: l.kind,
-            description: l.description,
-            details: l.details ?? '',
-            quantity: l.kind === 'item' ? String(l.quantity).replace('.', ',') : '',
-            unit: l.unit ?? '',
-            price: l.kind === 'item' ? fromCents(l.unit_price_cents) : '',
-            julien_pct: l.julien_pct,
-          }))
-        : [blankItem()],
-    )
+    setSections(toSections(existing.lines))
     setReady(true)
   }, [existing, isQuote, navigate])
 
-  const docLines = useMemo(() => toDocLines(lines), [lines])
+  const docLines = useMemo(() => toDocLines(sections), [sections])
   const t = useMemo(() => totals(docLines, taxable), [docLines, taxable])
   const split = useMemo(() => {
     let j = 0
@@ -194,16 +190,39 @@ export function DocumentEditor({ type }: { type: DocType }) {
     return { julien: j, manon: t.subtotal - j }
   }, [docLines, t.subtotal])
 
-  const update = (key: string, patch: Partial<EditLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)))
-  const move = (i: number, dir: -1 | 1) =>
-    setLines((ls) => {
+  // Lignes d'une section
+  const updateLine = (sk: string, lk: string, patch: Partial<EditLine>) =>
+    setSections((ss) => ss.map((s) => (s.key !== sk ? s : { ...s, lines: s.lines.map((l) => (l.key === lk ? { ...l, ...patch } : l)) })))
+  const moveLine = (sk: string, i: number, dir: -1 | 1) =>
+    setSections((ss) =>
+      ss.map((s) => {
+        if (s.key !== sk) return s
+        const j = i + dir
+        if (j < 0 || j >= s.lines.length) return s
+        const lines = [...s.lines]
+        ;[lines[i], lines[j]] = [lines[j], lines[i]]
+        return { ...s, lines }
+      }),
+    )
+  const removeLine = (sk: string, lk: string) =>
+    setSections((ss) => ss.map((s) => (s.key !== sk ? s : { ...s, lines: s.lines.filter((l) => l.key !== lk) })))
+  const addLine = (sk: string) => setSections((ss) => ss.map((s) => (s.key !== sk ? s : { ...s, lines: [...s.lines, blankItem()] })))
+  // Sections
+  const updateSection = (sk: string, title: string) => setSections((ss) => ss.map((s) => (s.key === sk ? { ...s, title } : s)))
+  const moveSection = (i: number, dir: -1 | 1) =>
+    setSections((ss) => {
       const j = i + dir
-      if (j < 0 || j >= ls.length) return ls
-      const copy = [...ls]
+      if (j < 0 || j >= ss.length) return ss
+      const copy = [...ss]
       ;[copy[i], copy[j]] = [copy[j], copy[i]]
       return copy
     })
-  const remove = (key: string) => setLines((ls) => (ls.length > 1 ? ls.filter((l) => l.key !== key) : [blankItem()]))
+  const removeSection = (sk: string) => {
+    const s = sections.find((x) => x.key === sk)
+    const filled = s?.lines.some((l) => l.description || l.price)
+    if (filled && !window.confirm('Supprimer cette section et toutes ses lignes ?')) return
+    setSections((ss) => (ss.length > 1 ? ss.filter((x) => x.key !== sk) : [blankSection()]))
+  }
 
   const client = clients?.find((c) => String(c.id) === clientId)
 
@@ -333,72 +352,76 @@ export function DocumentEditor({ type }: { type: DocType }) {
             </Field>
           </Card>
 
-          {/* Lignes */}
-          <Card className="gap-0 p-0">
-            <div className="hidden grid-cols-[1fr_4.5rem_5.5rem_6.5rem_6.5rem_10.5rem_4.5rem] gap-2 border-b px-4 py-2.5 text-xs text-muted-foreground lg:grid">
-              <div>Description</div>
-              <div>Qté</div>
-              <div>Unité</div>
-              <div>Prix unitaire</div>
-              <div className="text-right">Montant</div>
-              <div title="Répartition interne, jamais visible par le client">Attribution</div>
-              <div />
-            </div>
-            <div className="divide-y">
-              {lines.map((l, i) => (
-                <div key={l.key} className={cn('px-4 py-3', l.kind === 'section' && 'bg-muted/40')}>
-                  {l.kind === 'section' ? (
-                    <div className="flex items-center gap-2">
-                      <Heading className="size-4 shrink-0 text-muted-foreground" />
-                      <Input
-                        aria-label="Titre de section"
-                        value={l.description}
-                        onChange={(e) => update(l.key, { description: e.target.value })}
-                        placeholder="Titre de section (ex. Conception)"
-                        className="font-semibold"
+          {/* Sections et lignes */}
+          {sections.map((sec, si) => (
+            <Card key={sec.key} className="gap-0 p-0">
+              {/* Titre de section (facultatif) */}
+              <div className="flex items-center gap-2 border-b bg-muted/40 px-4 py-3">
+                <Heading className="size-4 shrink-0 text-muted-foreground" />
+                <Input
+                  aria-label="Titre de section"
+                  value={sec.title}
+                  onChange={(e) => updateSection(sec.key, e.target.value)}
+                  placeholder="Titre de section (facultatif) — ex. Conception"
+                  className="font-semibold"
+                />
+                <Actions onUp={() => moveSection(si, -1)} onDown={() => moveSection(si, 1)} onRemove={() => removeSection(sec.key)} label="la section" />
+              </div>
+
+              {/* En-têtes de colonnes */}
+              <div className={cn('hidden gap-2 border-b px-4 py-2 text-xs text-muted-foreground lg:grid', cols)}>
+                <div>Description</div>
+                <div>Qté</div>
+                <div>Unité</div>
+                <div>Prix unit.</div>
+                <div>Montant</div>
+                <div title="Répartition interne, jamais visible par le client">Attribution</div>
+                <div />
+              </div>
+
+              <div className="divide-y">
+                {sec.lines.map((l, i) => (
+                  <div key={l.key} className={cn('grid grid-cols-[3.25rem_3.75rem_minmax(0,1fr)] items-start gap-2 px-4 py-3', cols)}>
+                    <div className="col-span-3 flex flex-col gap-1.5 lg:col-span-1">
+                      <Input aria-label="Description" value={l.description} onChange={(e) => updateLine(sec.key, l.key, { description: e.target.value })} placeholder="Description" />
+                      <Textarea
+                        aria-label="Détails"
+                        rows={l.details ? Math.min(8, l.details.split('\n').length + 1) : 1}
+                        value={l.details}
+                        onChange={(e) => updateLine(sec.key, l.key, { details: e.target.value })}
+                        placeholder="Détails (facultatif) — une ligne par élément"
+                        className="min-h-0 py-1.5 text-sm text-muted-foreground"
                       />
-                      <LineActions onUp={() => move(i, -1)} onDown={() => move(i, 1)} onRemove={() => remove(l.key)} />
                     </div>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-2 lg:grid-cols-[1fr_4.5rem_5.5rem_6.5rem_6.5rem_10.5rem_4.5rem]">
-                      <div className="col-span-2 flex flex-col gap-1.5 lg:col-span-1">
-                        <Input aria-label="Description" value={l.description} onChange={(e) => update(l.key, { description: e.target.value })} placeholder="Description" />
-                        <Textarea
-                          aria-label="Détails"
-                          rows={l.details ? Math.min(6, l.details.split('\n').length + 1) : 1}
-                          value={l.details}
-                          onChange={(e) => update(l.key, { details: e.target.value })}
-                          placeholder="Détails (facultatif) — une ligne par élément"
-                          className="min-h-0 py-1.5 text-sm text-muted-foreground"
-                        />
-                      </div>
-                      <Input aria-label="Quantité" inputMode="decimal" value={l.quantity} onChange={(e) => update(l.key, { quantity: e.target.value })} />
-                      <NativeSelect aria-label="Unité" value={l.unit} onChange={(e) => update(l.key, { unit: e.target.value })}>
-                        <option value="">—</option>
-                        {units.map((u) => (
-                          <option key={u} value={u}>{u}</option>
-                        ))}
-                      </NativeSelect>
-                      <Input aria-label="Prix unitaire ($)" inputMode="decimal" value={l.price} onChange={(e) => update(l.key, { price: e.target.value })} placeholder="0,00 $" />
-                      <div className="flex h-9 items-center justify-end text-sm tabular-nums">{formatMoney(Math.round(toQty(l.quantity) * toCents(l.price)))}</div>
-                      <AttributionSelect value={l.julien_pct} onChange={(v) => update(l.key, { julien_pct: v })} />
-                      <div className="flex justify-end">
-                        <LineActions onUp={() => move(i, -1)} onDown={() => move(i, 1)} onRemove={() => remove(l.key)} />
-                      </div>
+                    <Input aria-label="Quantité" inputMode="decimal" maxLength={5} value={l.quantity} onChange={(e) => updateLine(sec.key, l.key, { quantity: e.target.value })} className="px-2 text-center" />
+                    <NativeSelect aria-label="Unité" value={l.unit || 'forfait'} onChange={(e) => updateLine(sec.key, l.key, { unit: e.target.value })} className="px-2 pr-5">
+                      {units.map((u) => (
+                        <option key={u.value} value={u.value}>{u.label}</option>
+                      ))}
+                      {l.unit && !units.some((u) => u.value === l.unit) && <option value={l.unit}>{l.unit}</option>}
+                    </NativeSelect>
+                    <Input aria-label="Prix unitaire ($)" inputMode="decimal" maxLength={9} value={l.price} onChange={(e) => updateLine(sec.key, l.key, { price: e.target.value })} placeholder="0" className="px-2" />
+                    <div className="col-span-2 flex h-9 items-center text-sm tabular-nums lg:col-span-1">{formatMoney(Math.round(toQty(l.quantity) * toCents(l.price)))}</div>
+                    <AttributionSelect value={l.julien_pct} onChange={(v) => updateLine(sec.key, l.key, { julien_pct: v })} />
+                    <div className="col-span-3 flex h-9 items-center justify-end lg:col-span-1">
+                      <Actions onUp={() => moveLine(sec.key, i, -1)} onDown={() => moveLine(sec.key, i, 1)} onRemove={() => removeLine(sec.key, l.key)} label="la ligne" />
                     </div>
-                  )}
-                </div>
-              ))}
-            </div>
-            <div className="flex flex-wrap gap-2 border-t px-4 py-3">
-              <Button type="button" variant="outline" size="sm" onClick={() => setLines((ls) => [...ls, blankItem()])}>
-                <Plus /> Ligne
-              </Button>
-              <Button type="button" variant="outline" size="sm" onClick={() => setLines((ls) => [...ls, blankSection()])}>
-                <Heading /> Section
-              </Button>
-            </div>
-          </Card>
+                  </div>
+                ))}
+                {sec.lines.length === 0 && <div className="px-4 py-3 text-sm text-muted-foreground">Aucune ligne dans cette section.</div>}
+              </div>
+              <div className="border-t px-4 py-3">
+                <Button type="button" variant="outline" size="sm" onClick={() => addLine(sec.key)}>
+                  <Plus /> Ligne
+                </Button>
+              </div>
+            </Card>
+          ))}
+          <div>
+            <Button type="button" variant="outline" onClick={() => setSections((ss) => [...ss, blankSection()])}>
+              <Heading /> Section
+            </Button>
+          </div>
 
           {/* Totaux + options */}
           <div className="grid gap-6 md:grid-cols-2">
@@ -458,12 +481,12 @@ export function DocumentEditor({ type }: { type: DocType }) {
   )
 }
 
-function LineActions({ onUp, onDown, onRemove }: { onUp: () => void; onDown: () => void; onRemove: () => void }) {
+function Actions({ onUp, onDown, onRemove, label }: { onUp: () => void; onDown: () => void; onRemove: () => void; label: string }) {
   return (
-    <div className="flex shrink-0 items-center">
-      <button type="button" onClick={onUp} className="rounded p-1 text-muted-foreground hover:bg-accent" aria-label="Monter"><ArrowUp className="size-3.5" /></button>
-      <button type="button" onClick={onDown} className="rounded p-1 text-muted-foreground hover:bg-accent" aria-label="Descendre"><ArrowDown className="size-3.5" /></button>
-      <button type="button" onClick={onRemove} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-destructive" aria-label="Supprimer la ligne"><Trash2 className="size-3.5" /></button>
+    <div className="flex h-9 shrink-0 items-center">
+      <button type="button" onClick={onUp} className="rounded p-1 text-muted-foreground hover:bg-accent" aria-label={`Monter ${label}`}><ArrowUp className="size-3.5" /></button>
+      <button type="button" onClick={onDown} className="rounded p-1 text-muted-foreground hover:bg-accent" aria-label={`Descendre ${label}`}><ArrowDown className="size-3.5" /></button>
+      <button type="button" onClick={onRemove} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-destructive" aria-label={`Supprimer ${label}`}><Trash2 className="size-3.5" /></button>
     </div>
   )
 }

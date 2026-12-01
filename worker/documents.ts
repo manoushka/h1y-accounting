@@ -61,7 +61,8 @@ function cleanLines(lines: LineInput[]): CleanLine[] {
         source_line_id: l.source_line_id ?? null,
       } satisfies CleanLine
     })
-    .filter((l) => l.kind === 'section' ? l.description !== '' : l.description !== '' || l.amount_cents !== 0)
+    // Une section peut être sans titre (elle regroupe quand même ses lignes).
+    .filter((l) => l.kind === 'section' || l.description !== '' || l.amount_cents !== 0)
 }
 
 export function computeTotals(lines: { kind: string; amount_cents: number }[], taxable: boolean) {

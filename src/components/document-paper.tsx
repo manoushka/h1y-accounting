@@ -1,6 +1,6 @@
 import './document-paper.css'
 import { cn } from '@/lib/utils'
-import { docLabel, formatAmount, formatDate, formatQty, partyLines, type DocLine, type DocType, type Party, type Payment } from '@/lib/documents'
+import { unitOnDocument, docLabel, formatAmount, formatDate, formatQty, partyLines, type DocLine, type DocType, type Party, type Payment } from '@/lib/documents'
 
 export type PaperProps = {
   type: DocType
@@ -74,7 +74,7 @@ export function DocumentPaper(p: PaperProps) {
           {groups.map((g, gi) => (
             <div key={gi} className="doc-group">
               <div className="doc-grid doc-section">
-                <div className="doc-section-title">{g.title ?? 'Services'}</div>
+                <div className="doc-section-title">{g.title || ''}</div>
                 <div className="doc-qty doc-label">Qté</div>
                 <div className="doc-price doc-label">Prix unitaire</div>
                 <div className="doc-amount doc-label">Montant</div>
@@ -87,7 +87,7 @@ export function DocumentPaper(p: PaperProps) {
                   </div>
                   <div className="doc-qty">
                     {formatQty(l.quantity)}
-                    {l.unit ? ` ${l.unit}` : ''}
+                    {unitOnDocument(l.unit) ? ` ${unitOnDocument(l.unit)}` : ''}
                   </div>
                   <div className="doc-price">{formatAmount(l.unit_price_cents)}</div>
                   <div className="doc-amount">{formatAmount(Math.round(l.quantity * l.unit_price_cents))}</div>

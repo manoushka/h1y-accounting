@@ -121,7 +121,16 @@ export const paymentMethods = {
   autre: 'Autre',
 } as const
 
-export const units = ['h', 'jour', 'forfait', 'unité', 'page', 'mois'] as const
+/** Unités proposées. « forfait » n'apparaît pas sur le document. */
+export const units = [
+  { value: 'h', label: 'h' },
+  { value: 'j', label: 'j' },
+  { value: 'forfait', label: '–' },
+] as const
+
+export function unitOnDocument(unit: string | null | undefined) {
+  return unit && unit !== 'forfait' ? unit : ''
+}
 
 export function formatDate(d: string | null | undefined, style: 'long' | 'short' = 'long') {
   if (!d) return ''
@@ -157,7 +166,7 @@ export function partyLines(p: Party | null | undefined) {
 export const attributionOptions = [
   { value: 100, label: 'Julien' },
   { value: 0, label: 'Manon' },
-  { value: 50, label: 'Commun 50/50' },
+  { value: 50, label: '50/50' },
 ]
 
 export function attributionLabel(pct: number) {
