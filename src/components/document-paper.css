@@ -98,19 +98,19 @@
 .doc-desc { display: flex; flex-direction: column; gap: calc(var(--u) * 18); }
 .doc-nowrap { white-space: nowrap; }
 
-/* Totaux : 534 px, filet au-dessus du sous-total puis du total */
-.doc-totals { width: calc(var(--u) * 534); display: flex; flex-direction: column; gap: calc(var(--u) * 22.5); break-inside: avoid; }
+/* Totaux : 534 px, filet au-dessus du sous-total puis du total — espacements = espace/ligne (30) */
+.doc-totals { width: calc(var(--u) * 534); display: flex; flex-direction: column; gap: calc(var(--u) * 28.5); break-inside: avoid; }
 .doc-totals-info {
   display: flex;
   flex-direction: column;
   gap: calc(var(--u) * 12);
-  padding-top: calc(var(--u) * 24);
+  padding-top: calc(var(--u) * 30);
   border-top: 2px solid var(--ink);
 }
 .doc-pair { display: flex; justify-content: space-between; gap: calc(var(--u) * 20); white-space: nowrap; }
 /* Le rognage s'applique aux blocs : on le pose sur chaque élément d'une rangée flex */
 .doc-pair > span, .doc-c3 > span, .doc-c4 > span { text-box: trim-both cap alphabetic; }
-.doc-total { padding-top: calc(var(--u) * 24); border-top: 2px solid var(--ink); }
+.doc-total { padding-top: calc(var(--u) * 30); border-top: 2px solid var(--ink); }
 .doc-total-t {
   font-size: calc(var(--u) * 50);
   line-height: 1;
