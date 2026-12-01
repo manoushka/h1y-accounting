@@ -495,7 +495,7 @@ export function ExpenseReportPrint() {
                     <div className="doc-pair doc-t"><span>TVQ</span><span>{formatAmount(r.qst_cents)}</span></div>
                     {r.tip_cents > 0 && <div className="doc-pair doc-t"><span>Pourboires</span><span>{formatAmount(r.tip_cents)}</span></div>}
                   </div>
-                  <div className="doc-total doc-pair doc-total-t"><span>À rembourser</span><span>{formatAmount(r.total_cents)}</span></div>
+                  <div className="doc-total doc-pair doc-total-t"><span>Total</span><span>{formatAmount(r.total_cents)}</span></div>
                 </div>
               </div>
 
