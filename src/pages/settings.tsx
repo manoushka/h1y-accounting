@@ -9,13 +9,16 @@ import { fromCents, toCents } from '@/lib/money'
 import { DriveSettings, ExpenseSettings } from '@/pages/expenses'
 
 type S = Record<string, string | null>
-type Counters = { year: number; facture: { next: number; preview: string }; devis: { next: number; preview: string } }
-const preview = (type: 'facture' | 'devis', year: number, n: string) => `H1Y-${type === 'devis' ? 'D' : ''}${year}-${String(Number(n) || 1).padStart(2, '0')}`
+type Counter = { next: number; preview: string }
+type Counters = { year: number; facture: Counter; devis: Counter; note_frais: Counter }
+const pad = (n: string, w: number) => String(Number(n) || 1).padStart(w, '0')
+const preview = (type: 'facture' | 'devis' | 'note_frais', year: number, n: string) =>
+  type === 'facture' ? `H1Y-${year}-${pad(n, 2)}` : type === 'devis' ? `H1Y-DV-${pad(n, 4)}` : `H1Y-NF-${pad(n, 4)}`
 
 export function SettingsPage() {
   const { data } = useApi<S>('/settings')
   const { data: counters, reload: reloadCounters } = useApi<Counters>('/documents/counters')
-  const [next, setNext] = useState<{ facture: string; devis: string }>({ facture: '', devis: '' })
+  const [next, setNext] = useState<{ facture: string; devis: string; note_frais: string }>({ facture: '', devis: '', note_frais: '' })
   const [v, setV] = useState<S>({})
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -29,7 +32,7 @@ export function SettingsPage() {
     }
   }, [data])
   useEffect(() => {
-    if (counters) setNext({ facture: String(counters.facture.next), devis: String(counters.devis.next) })
+    if (counters) setNext({ facture: String(counters.facture.next), devis: String(counters.devis.next), note_frais: String(counters.note_frais.next) })
   }, [counters])
 
   const bind = (k: string) => ({
@@ -46,7 +49,7 @@ export function SettingsPage() {
     setError(null)
     try {
       setV(await api<S>('/settings', { method: 'PUT', body: { ...v, km_rate_cents: String(toCents(kmRate)) } }))
-      await api('/documents/counters', { method: 'PUT', body: { facture: Number(next.facture), devis: Number(next.devis) } })
+      await api('/documents/counters', { method: 'PUT', body: { facture: Number(next.facture), devis: Number(next.devis), note_frais: Number(next.note_frais) } })
       reloadCounters()
       setSaved(true)
     } catch (err) {
@@ -110,15 +113,21 @@ export function SettingsPage() {
         {counters && (
           <Card className="gap-5">
             <div>
-              <h2 className="font-semibold">Numérotation {counters.year}</h2>
-              <p className="text-sm text-muted-foreground">Le numéro est attribué à l’envoi. Le compteur repart à 01 chaque année ; un numéro déjà utilisé est sauté automatiquement.</p>
+              <h2 className="font-semibold">Numérotation</h2>
+              <p className="text-sm text-muted-foreground">
+                Factures : numéro attribué à l’envoi, compteur qui repart à 01 chaque année. Devis : attribué à l’envoi, suite continue.
+                Notes de frais : attribué à la création, suite continue. Un numéro déjà utilisé est sauté automatiquement.
+              </p>
             </div>
-            <div className="grid gap-5 sm:grid-cols-2">
+            <div className="grid gap-5 sm:grid-cols-3">
               <Field label="Prochaine facture" hint={preview('facture', counters.year, next.facture)}>
                 <Input type="number" min={1} className="w-28" value={next.facture} onChange={(e) => { setSaved(false); setNext((n) => ({ ...n, facture: e.target.value })) }} />
               </Field>
               <Field label="Prochain devis" hint={preview('devis', counters.year, next.devis)}>
                 <Input type="number" min={1} className="w-28" value={next.devis} onChange={(e) => { setSaved(false); setNext((n) => ({ ...n, devis: e.target.value })) }} />
+              </Field>
+              <Field label="Prochaine note de frais" hint={preview('note_frais', counters.year, next.note_frais)}>
+                <Input type="number" min={1} className="w-28" value={next.note_frais} onChange={(e) => { setSaved(false); setNext((n) => ({ ...n, note_frais: e.target.value })) }} />
               </Field>
             </div>
           </Card>

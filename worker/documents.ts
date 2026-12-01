@@ -405,37 +405,45 @@ documents.delete('/:id{[0-9]+}', async (c) => {
   return c.json({ ok: true })
 })
 
+/** Factures : H1Y-2026-09 (compteur par année). Devis : H1Y-DV-0001 (suite continue, comme les notes de frais). */
 export function formatNumber(type: DocType, year: number, n: number) {
-  return `H1Y-${type === 'devis' ? 'D' : ''}${year}-${String(n).padStart(2, '0')}`
+  return type === 'devis' ? `H1Y-DV-${String(n).padStart(4, '0')}` : `H1Y-${year}-${String(n).padStart(2, '0')}`
 }
+/** Les devis ont un seul compteur (année 0) ; les factures, un par année. */
+const counterYear = (type: DocType, year: number) => (type === 'devis' ? 0 : year)
 
-/** Prochains numéros de l'année en cours (affichés et réglables dans Paramètres). */
+/** Prochains numéros (affichés et réglables dans Paramètres). */
 documents.get('/counters', async (c) => {
   const year = new Date().getFullYear()
-  const { results } = await c.env.DB.prepare('SELECT type, value FROM doc_counters WHERE year = ?').bind(year).all<{ type: DocType; value: number }>()
-  const v = (t: DocType) => results.find((r) => r.type === t)?.value ?? 0
+  const { results } = await c.env.DB.prepare(
+    "SELECT type, value FROM doc_counters WHERE (type = 'facture' AND year = ?) OR (type IN ('devis', 'note_frais') AND year = 0)",
+  )
+    .bind(year)
+    .all<{ type: string; value: number }>()
+  const v = (t: string) => results.find((r) => r.type === t)?.value ?? 0
   return c.json({
     year,
     facture: { next: v('facture') + 1, preview: formatNumber('facture', year, v('facture') + 1) },
     devis: { next: v('devis') + 1, preview: formatNumber('devis', year, v('devis') + 1) },
+    note_frais: { next: v('note_frais') + 1, preview: `H1Y-NF-${String(v('note_frais') + 1).padStart(4, '0')}` },
   })
 })
 
 documents.put('/counters', async (c) => {
-  const body = await c.req.json<{ facture?: number; devis?: number }>()
+  const body = await c.req.json<{ facture?: number; devis?: number; note_frais?: number }>()
   const year = new Date().getFullYear()
-  const stmts = (['facture', 'devis'] as const)
+  const stmts = (['facture', 'devis', 'note_frais'] as const)
     .filter((t) => Number.isInteger(body[t]) && (body[t] as number) >= 1)
     .map((t) =>
       c.env.DB.prepare(
         `INSERT INTO doc_counters (type, year, value) VALUES (?, ?, ?) ON CONFLICT(type, year) DO UPDATE SET value = excluded.value`,
-      ).bind(t, year, (body[t] as number) - 1),
+      ).bind(t, t === 'facture' ? year : 0, (body[t] as number) - 1),
     )
   if (stmts.length) await c.env.DB.batch(stmts)
   return c.json({ ok: true })
 })
 
-/** Envoi : attribue le numéro (H1Y-2027-01 / H1Y-D2027-01), fige les coordonnées, crée le lien client. */
+/** Envoi : attribue le numéro (H1Y-2027-01 / H1Y-DV-0001), fige les coordonnées, crée le lien client. */
 documents.post('/:id{[0-9]+}/send', async (c) => {
   const id = Number(c.req.param('id'))
   const db = c.env.DB
@@ -451,14 +459,14 @@ documents.post('/:id{[0-9]+}/send', async (c) => {
 
   const issue = doc.issue_date ?? today()
   const year = Number(issue.slice(0, 4))
-  // Format : H1Y-D2026-01 pour les devis, H1Y-2026-01 pour les factures (suite de Wave).
+  // Format : H1Y-DV-0001 pour les devis (suite continue), H1Y-2026-01 pour les factures (suite de Wave).
   // Si un numéro existe déjà (ex. importé de Wave), on passe au suivant.
   let number = ''
   for (let tries = 0; tries < 50; tries++) {
     const counter = await db
       .prepare(`INSERT INTO doc_counters (type, year, value) VALUES (?, ?, 1)
                 ON CONFLICT(type, year) DO UPDATE SET value = value + 1 RETURNING value`)
-      .bind(doc.type, year)
+      .bind(doc.type, counterYear(doc.type, year))
       .first<{ value: number }>()
     number = formatNumber(doc.type, year, counter!.value)
     const taken = await db.prepare('SELECT 1 FROM documents WHERE number = ?').bind(number).first()
