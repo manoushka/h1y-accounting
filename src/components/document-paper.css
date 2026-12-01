@@ -28,35 +28,35 @@
 .doc-t, .doc-title-t, .doc-section-t, .doc-label, .doc-foot-t, .doc-total-t {
   text-box: trim-both cap alphabetic;
 }
-.doc-t {             /* Document/Texte : Regular 20 / 130 % / -0,5 % */
-  font-size: calc(var(--u) * 20);
-  line-height: 1.3;
+.doc-t {             /* Document/Texte : Regular 18 / 130 % / -0,5 % */
+  font-size: calc(var(--u) * 18);
+  line-height: calc(var(--u) * 23);    /* 130 % = 23,4 → Figma arrondit à 23 */
   letter-spacing: -0.005em;
   font-weight: 400;
 }
 .doc-label {         /* Document/Libellé : Regular 12 / 120 % / -3 % */
   font-size: calc(var(--u) * 12);
-  line-height: 1.2;
+  line-height: calc(var(--u) * 14);    /* 120 % = 14,4 → 14 */
   letter-spacing: -0.03em;
   font-weight: 400;
   color: var(--gray);
 }
 .doc-title-t {       /* Document/Titre : Semi Bold 80 / 95 % / -4 % */
   font-size: calc(var(--u) * 80);
-  line-height: 0.95;
+  line-height: calc(var(--u) * 76);    /* 95 % */
   letter-spacing: -0.04em;
   font-weight: 600;
   white-space: nowrap;
 }
 .doc-section-t {     /* Document/Section : Semi Bold 50 / 100 % / -3 % */
   font-size: calc(var(--u) * 50);
-  line-height: 1;
+  line-height: calc(var(--u) * 50);
   letter-spacing: -0.03em;
   font-weight: 600;
 }
-.doc-foot-t {        /* Document/Pied de page : Regular 20 / 135 % / -3 % */
-  font-size: calc(var(--u) * 20);
-  line-height: 1.35;
+.doc-foot-t {        /* Document/Pied de page : Regular 18 / 135 % / -3 % */
+  font-size: calc(var(--u) * 18);
+  line-height: calc(var(--u) * 24);    /* 135 % = 24,3 → 24 */
   letter-spacing: -0.03em;
   font-weight: 400;
   color: var(--gray);
@@ -76,6 +76,8 @@
 
 /* En-tête */
 .doc-head { display: flex; gap: calc(var(--u) * 40); align-items: flex-start; }
+/* La colonne De + Date prend la hauteur du titre : la date s'aligne sur le bas du numéro */
+.doc-head-col { align-self: stretch; justify-content: space-between; }
 .doc-title { display: flex; flex-direction: column; gap: calc(var(--u) * 20); }
 .doc-title .is-type { color: var(--gray-title); }
 .doc-head-col { display: flex; flex-direction: column; gap: calc(var(--u) * 57); }
@@ -99,7 +101,7 @@
 .doc-nowrap { white-space: nowrap; }
 
 /* Totaux : 534 px, filet au-dessus du sous-total puis du total — espacements = espace/ligne (30) */
-.doc-totals { width: calc(var(--u) * 534); display: flex; flex-direction: column; gap: calc(var(--u) * 28.5); break-inside: avoid; }
+.doc-totals { width: calc(var(--u) * 534); display: flex; flex-direction: column; gap: calc(var(--u) * 30); break-inside: avoid; }
 .doc-totals-info {
   display: flex;
   flex-direction: column;
@@ -113,7 +115,7 @@
 .doc-total { padding-top: calc(var(--u) * 30); border-top: 2px solid var(--ink); }
 .doc-total-t {
   font-size: calc(var(--u) * 50);
-  line-height: 1;
+  line-height: calc(var(--u) * 50);
   letter-spacing: -0.03em;
   font-weight: 600;
 }
@@ -147,12 +149,12 @@
   .doc-totals { width: 100%; }
 }
 
+
 /*
- * Figma arrondit au pixel la hauteur rognée de chaque texte (hauteur de capitale d'Inter = 0,727 em).
- * On reproduit cet arrondi pour que les écarts tombent exactement au même pixel.
- *   20 px → 14,55 → 15 (+0,45) · 12 px → 8,73 → 9 (+0,27) · 50 px → 36,36 → 36 (−0,36) · 80 px → 58,18 → 58 (−0,18)
+ * Figma arrondit au pixel la hauteur des capitales (Inter : 0,727 em) :
+ * 18 px → 13,09 → 13 · 12 px → 8,72 → 9 · 50 px → 36,35 → 36 · 80 px → 58,18 → 58.
  */
-.doc-t, .doc-foot-t, .doc-pair > span:not(.doc-total-t *) { padding-bottom: calc(var(--u) * 0.45); }
-.doc-label { padding-bottom: calc(var(--u) * 0.27); }
-.doc-section-t, .doc-total > span { padding-bottom: 0; margin-bottom: calc(var(--u) * -0.36); }
-.doc-title-t { margin-bottom: calc(var(--u) * -0.18); }
+.doc-page .doc-t, .doc-page .doc-foot-t, .doc-page .doc-pair > span { margin-bottom: calc(var(--u) * -0.09); }
+.doc-page .doc-label { padding-bottom: calc(var(--u) * 0.28); }
+.doc-page .doc-section-t, .doc-page .doc-total > span { margin-bottom: calc(var(--u) * -0.35); }
+.doc-page .doc-title-t { margin-bottom: calc(var(--u) * -0.18); }
