@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Car, ChevronDown, ChevronRight, ExternalLink, FolderOpen, Paperclip, Plus, Receipt, Repeat, UserRound, X } from 'lucide-react'
+import { Car, Check, ChevronDown, ChevronRight, ExternalLink, MoreHorizontal, Pause, Play, Trash2, FolderOpen, Paperclip, Plus, Receipt, Repeat, UserRound, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -110,7 +110,6 @@ export function ExpensesPage() {
   const [q, setQ] = useState('')
   const dq = useDebounced(q)
   const [sheet, setSheet] = useState<{ type: ExpenseType; expense?: Expense } | null>(null)
-  const [subId, setSubId] = useState<number | null>(null)
 
   const setParam = (k: string, v: string | null) => {
     const next = new URLSearchParams(params)
@@ -183,7 +182,7 @@ export function ExpensesPage() {
         <Subscriptions
           rows={subs}
           onChanged={() => reloadSubs()}
-          onEdit={(id) => setSubId(id)}
+          onEdit={(e) => setSheet({ type: 'depense', expense: e })}
           onToggle={async (s) => {
             await api(`/expenses/${s.id}/recurrence`, { method: 'POST', body: { active: !s.recurrence_active } })
             reloadSubs()
@@ -265,7 +264,6 @@ export function ExpensesPage() {
         </>
       )}
 
-      <SubscriptionSheet id={sheet ? null : subId} onClose={() => setSubId(null)} onEdit={(e) => setSheet({ type: 'depense', expense: e })} onChanged={() => reloadSubs()} />
       <ExpenseSheet
         open={!!sheet}
         onOpenChange={(o) => !o && setSheet(null)}
@@ -365,120 +363,6 @@ function BulkAttach({ subscriptionId, onDone }: { subscriptionId: number; onDone
 
 type Next = { date: string; currency: 'CAD' | 'USD'; subtotal_cents: number; planned: boolean }
 
-/** Prochaine échéance : montant prévu (avant taxes) ou mois sauté. */
-function NextDue({ id, onChanged }: { id: number; onChanged: () => void }) {
-  const { data: n, reload } = useApi<Next>(`/expenses/${id}/next`)
-  const [amount, setAmount] = useState('')
-  const [msg, setMsg] = useState<string | null>(null)
-  useEffect(() => {
-    if (n) setAmount(fromCents(n.subtotal_cents))
-  }, [n])
-  if (!n) return null
-  const cur = n.currency === 'USD' ? ' US$' : ' $'
-  const done = (m: string) => {
-    setMsg(m)
-    reload()
-    onChanged()
-  }
-  return (
-    <div className="flex flex-col gap-3 rounded-lg border p-4">
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="font-medium">Prochaine échéance</span>
-        <span className="tabular-nums text-muted-foreground">{formatDate(n.date)}</span>
-      </div>
-      <div className="flex flex-wrap items-end gap-2">
-        <Field label={`Montant avant taxes (${n.currency})`} hint={n.planned ? 'Montant prévu : les échéances suivantes le reprendront.' : 'Par défaut, le montant de la dernière échéance.'}>
-          <Input inputMode="decimal" className="w-36" value={amount} onChange={(e) => setAmount(e.target.value)} />
-        </Field>
-        <Button
-          variant="outline"
-          onClick={async () => {
-            await api(`/expenses/${id}/next`, { method: 'PUT', body: { subtotal_cents: toCents(amount) } })
-            done(`Montant prévu : ${amount}${cur} avant taxes (taxes recalculées dans la même proportion).`)
-          }}
-        >
-          Enregistrer
-        </Button>
-        <Button
-          variant="ghost"
-          onClick={async () => {
-            if (!confirm(`Sauter l’échéance du ${formatDate(n.date)} ? Aucune dépense ne sera créée ce mois-là.`)) return
-            await api(`/expenses/${id}/skip`, { method: 'POST' })
-            done(`Échéance du ${formatDate(n.date)} sautée.`)
-          }}
-        >
-          Sauter cette échéance
-        </Button>
-      </div>
-      {msg && <p className="text-xs text-emerald-700">{msg}</p>}
-    </div>
-  )
-}
-
-/** Panneau d'un abonnement : réglages + toutes ses échéances (chacune modifiable). */
-function SubscriptionSheet({ id, onClose, onEdit, onChanged }: { id: number | null; onClose: () => void; onEdit: (e: Expense) => void; onChanged: () => void }) {
-  const { data: occ, reload } = useApi<Expense[]>(id ? `/expenses?subscription_id=${id}` : null)
-  const template = occ?.find((e) => e.id === id)
-  const [freq, setFreq] = useState<'mensuelle' | 'annuelle'>('mensuelle')
-  useEffect(() => {
-    if (template?.recurrence) setFreq(template.recurrence)
-  }, [template?.recurrence])
-  if (!id) return null
-  const active = !!template?.recurrence_on
-  const save = async (patch: Record<string, unknown>) => {
-    if (!template) return
-    if ('recurrence' in patch) {
-      await api(`/expenses/${template.id}`, { method: 'PATCH', body: { ...toBody(template), recurrence: patch.recurrence } })
-    }
-    if ('active' in patch) await api(`/expenses/${template.id}/recurrence`, { method: 'POST', body: { active: patch.active } })
-    reload()
-    onChanged()
-  }
-  const total = (occ ?? []).reduce((s, e) => s + e.total_cents, 0)
-  return (
-    <Sheet
-      open={!!id}
-      onOpenChange={(o) => !o && onClose()}
-      title={`Abonnement ${template?.vendor ?? ''}`}
-      description={template ? [template.category_name, template.description].filter(Boolean).join(' · ') : undefined}
-    >
-      {template && (
-        <div className="flex flex-col gap-5 text-sm">
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="Fréquence">
-              <NativeSelect value={freq} onChange={(e) => { const v = e.target.value as 'mensuelle' | 'annuelle'; setFreq(v); save({ recurrence: v }) }}>
-                <option value="mensuelle">Chaque mois</option>
-                <option value="annuelle">Chaque année</option>
-              </NativeSelect>
-            </Field>
-            <Field label="État">
-              <Button variant="outline" onClick={() => save({ active: !active })}>{active ? 'Arrêter l’abonnement' : 'Reprendre l’abonnement'}</Button>
-            </Field>
-          </div>
-          {active && <NextDue id={template.id} onChanged={() => { reload(); onChanged() }} />}
-          <div>
-            <div className="mb-2 flex items-baseline justify-between">
-              <span className="font-medium">Échéances</span>
-              <span className="text-muted-foreground">{occ?.length} · total {formatMoney(total)}</span>
-            </div>
-            <div className="flex flex-col divide-y rounded-lg border">
-              {occ?.map((e) => (
-                <button key={e.id} type="button" onClick={() => onEdit(e)} className="flex items-center gap-3 px-3 py-2.5 text-left hover:bg-muted/40">
-                  <span className="w-24 shrink-0 tabular-nums text-muted-foreground">{e.date}</span>
-                  <span className="min-w-0 flex-1 truncate">{e.vendor_invoice_no ?? e.description ?? ''}</span>
-                  {e.file_url ? <Paperclip className="size-3.5 text-muted-foreground" aria-label="Reçu joint" /> : <span className="text-xs text-amber-700">sans reçu</span>}
-                  <span className="w-24 text-right tabular-nums">{formatMoney(e.total_cents)}</span>
-                  <ChevronRight className="size-4 text-muted-foreground" />
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-    </Sheet>
-  )
-}
-
 /** Corps d'API à partir d'une dépense existante (pour modifier un seul champ). */
 function toBody(e: Expense) {
   return {
@@ -490,8 +374,83 @@ function toBody(e: Expense) {
   }
 }
 
-function Subscriptions({ rows, onToggle, onChanged, onEdit }: { rows?: Subscription[]; onToggle: (s: Subscription) => void; onChanged: () => void; onEdit: (id: number) => void }) {
+/** Échéances d'un abonnement, déroulées sous sa ligne (comme le détail des comptes associés). */
+function Occurrences({ sub, onEdit, onChanged }: { sub: Subscription; onEdit: (e: Expense) => void; onChanged: () => void }) {
+  const { data: occ } = useApi<Expense[]>(`/expenses?subscription_id=${sub.id}`)
+  const { data: next, reload } = useApi<Next>(sub.recurrence_active ? `/expenses/${sub.id}/next` : null)
+  const [amount, setAmount] = useState<string | null>(null)
+  const cur = next?.currency === 'USD' ? ' US$' : ' $'
+  return (
+    <div className="flex flex-col divide-y text-xs">
+      {next && (
+        <div className="grid grid-cols-[6rem_minmax(0,1fr)_auto] items-center gap-3 py-2">
+          <span className="tabular-nums text-muted-foreground">{next.date}</span>
+          <span className="flex items-center gap-2">
+            <Badge variant="muted">Prochaine</Badge>
+            {amount === null ? (
+              <span className="text-muted-foreground">{fromCents(next.subtotal_cents)}{cur} avant taxes{next.planned ? ' (prévu)' : ' (comme la dernière)'}</span>
+            ) : (
+              <span className="flex items-center gap-1.5">
+                <Input autoFocus inputMode="decimal" className="h-7 w-24 text-xs md:text-xs" value={amount} onChange={(e) => setAmount(e.target.value)} />
+                <span className="text-muted-foreground">{next.currency} avant taxes</span>
+                <Button size="sm" className="h-7" onClick={async () => { await api(`/expenses/${sub.id}/next`, { method: 'PUT', body: { subtotal_cents: toCents(amount) } }); setAmount(null); reload() }}>OK</Button>
+              </span>
+            )}
+          </span>
+          <span className="flex gap-1">
+            {amount === null && <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setAmount(fromCents(next.subtotal_cents))}>Modifier le montant</Button>}
+            <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={async () => { if (confirm(`Sauter l’échéance du ${formatDate(next.date)} ?`)) { await api(`/expenses/${sub.id}/skip`, { method: 'POST' }); reload(); onChanged() } }}>Sauter</Button>
+          </span>
+        </div>
+      )}
+      {occ?.map((e) => (
+        <button key={e.id} type="button" onClick={() => onEdit(e)} className="grid grid-cols-[6rem_minmax(0,1fr)_auto_7rem_1rem] items-center gap-3 py-2 text-left hover:bg-muted/40">
+          <span className="tabular-nums text-muted-foreground">{e.date}</span>
+          <span className="min-w-0 truncate"><span className="font-medium">{e.vendor_invoice_no ?? sub.vendor}</span><span className="text-muted-foreground"> · {e.description}</span></span>
+          {e.file_url ? <Paperclip className="size-3.5 text-muted-foreground" aria-label="Reçu joint" /> : <span className="text-amber-700">sans reçu</span>}
+          <span className="text-right tabular-nums">{formatMoney(e.total_cents)}</span>
+          <ChevronRight className="size-3.5 text-muted-foreground" />
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Menu « ⋯ » d'un abonnement : fréquence, arrêter / reprendre, supprimer. */
+function SubscriptionMenu({ sub, onToggle, onChanged }: { sub: Subscription; onToggle: () => void; onChanged: () => void }) {
+  const setFreq = async (recurrence: 'mensuelle' | 'annuelle') => {
+    if (recurrence === sub.recurrence) return
+    const t = await api<Expense>(`/expenses/${sub.id}`)
+    await api(`/expenses/${sub.id}`, { method: 'PATCH', body: { ...toBody(t), recurrence } })
+    onChanged()
+  }
+  const remove = async () => {
+    if (!confirm(`Supprimer l’abonnement ${sub.vendor} et ses ${sub.occurrences} échéance${sub.occurrences > 1 ? 's' : ''} ? Les reçus seront mis à la corbeille dans Drive. Pour un service résilié, utilise plutôt « Arrêter ».`)) return
+    await api(`/expenses/${sub.id}/subscription`, { method: 'DELETE' })
+    onChanged()
+  }
+  return (
+    <span onClick={(e) => e.stopPropagation()}>
+      <Menu>
+        <MenuTrigger render={<Button variant="ghost" size="sm" aria-label="Plus d’options" />}>
+          <MoreHorizontal />
+        </MenuTrigger>
+        <MenuContent align="end" className="w-56">
+          <div className="px-2 py-1 text-xs text-muted-foreground">Fréquence</div>
+          <MenuItem onClick={() => setFreq('mensuelle')} className="justify-between">Chaque mois {sub.recurrence === 'mensuelle' && <Check />}</MenuItem>
+          <MenuItem onClick={() => setFreq('annuelle')} className="justify-between">Chaque année {sub.recurrence === 'annuelle' && <Check />}</MenuItem>
+          <div className="my-1 border-t" />
+          <MenuItem onClick={onToggle}>{sub.recurrence_active ? <><Pause /> Arrêter l’abonnement</> : <><Play /> Reprendre l’abonnement</>}</MenuItem>
+          <MenuItem onClick={remove} className="text-destructive [&_svg]:text-destructive"><Trash2 /> Supprimer l’abonnement</MenuItem>
+        </MenuContent>
+      </Menu>
+    </span>
+  )
+}
+
+function Subscriptions({ rows, onToggle, onChanged, onEdit }: { rows?: Subscription[]; onToggle: (s: Subscription) => void; onChanged: () => void; onEdit: (e: Expense) => void }) {
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null)
+  const [open, setOpen] = useState<number | null>(null)
   if (!rows) return null
   if (rows.length === 0)
     return <EmptyState>Aucun abonnement. Active « Récurrente » sur une dépense (ex. Figma, Notion) pour qu’elle revienne toute seule.</EmptyState>
@@ -517,10 +476,14 @@ function Subscriptions({ rows, onToggle, onChanged, onEdit }: { rows?: Subscript
           </thead>
           <tbody className="divide-y">
             {rows.map((s) => (
-              <tr key={s.id} onClick={() => onEdit(s.id)} className={cn('cursor-pointer hover:bg-muted/40', !s.recurrence_active && 'text-muted-foreground')}>
+              <Fragment key={s.id}>
+              <tr onClick={() => setOpen(open === s.id ? null : s.id)} className={cn('cursor-pointer hover:bg-muted/40', !s.recurrence_active && 'text-muted-foreground')}>
                 <td className="px-4 py-3">
-                  <div className="font-medium">{s.vendor}</div>
-                  <div className="text-muted-foreground">Dernière le {formatDate(s.last_date, 'short')} · {s.occurrences} fois</div>
+                  <div className="flex items-center gap-1.5 font-medium">
+                    {open === s.id ? <ChevronDown className="size-4 text-muted-foreground" /> : <ChevronRight className="size-4 text-muted-foreground" />}
+                    {s.vendor}
+                  </div>
+                  <div className="pl-5.5 text-muted-foreground">Dernière le {formatDate(s.last_date, 'short')} · {s.occurrences} fois</div>
                 </td>
                 <td className="hidden px-4 py-3 md:table-cell">{s.category_name ?? '—'}</td>
                 <td className="px-4 py-3">{freqLabel[s.recurrence]}{!s.recurrence_active && ' · arrêté'}</td>
@@ -529,10 +492,18 @@ function Subscriptions({ rows, onToggle, onChanged, onEdit }: { rows?: Subscript
                 <td className="px-4 py-3 text-right">
                   <div className="flex items-center justify-end gap-2">
                     <BulkAttach subscriptionId={s.id} onDone={(m, ok) => { setMsg({ text: `${s.vendor} : ${m}`, ok }); onChanged() }} />
-                    <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); onToggle(s) }}>{s.recurrence_active ? 'Arrêter' : 'Reprendre'}</Button>
+                    <SubscriptionMenu sub={s} onToggle={() => onToggle(s)} onChanged={onChanged} />
                   </div>
                 </td>
               </tr>
+              {open === s.id && (
+                <tr>
+                  <td colSpan={6} className="bg-muted/20 px-4 py-2">
+                    <Occurrences sub={s} onEdit={onEdit} onChanged={onChanged} />
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
         </table>

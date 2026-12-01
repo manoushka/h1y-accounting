@@ -320,6 +320,20 @@ expenses.put('/:id{[0-9]+}/next', async (c) => {
   return c.json({ ok: true })
 })
 
+/** Supprimer un abonnement et toutes ses échéances (saisie par erreur). */
+expenses.delete('/:id{[0-9]+}/subscription', async (c) => {
+  const id = Number(c.req.param('id'))
+  const { results } = await c.env.DB.prepare('SELECT file_key FROM expenses WHERE (id = ?1 OR recurring_from = ?1) AND file_key IS NOT NULL')
+    .bind(id)
+    .all<{ file_key: string }>()
+  for (const f of results) await trashOnDrive(c.env, f.file_key).catch(() => null)
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM expenses WHERE recurring_from = ?').bind(id),
+    c.env.DB.prepare('DELETE FROM expenses WHERE id = ?').bind(id),
+  ])
+  return c.json({ ok: true })
+})
+
 /** Sauter la prochaine échéance (mois sans frais). */
 expenses.post('/:id{[0-9]+}/skip', async (c) => {
   const t = await c.env.DB.prepare('SELECT * FROM expenses WHERE id = ? AND recurrence IS NOT NULL').bind(Number(c.req.param('id'))).first<Record<string, unknown>>()
