@@ -311,8 +311,10 @@ export function dateFromFilename(name: string): string | null {
 
 function BulkAttach({ subscriptionId, onDone }: { subscriptionId: number; onDone: (msg: string, ok: boolean) => void }) {
   const [busy, setBusy] = useState(false)
-  const run = async (files: FileList | null) => {
-    if (!files?.length) return
+  const run = async (list: FileList | null) => {
+    // Copie immédiate : la FileList se vide dès qu'on réinitialise le champ.
+    const files = Array.from(list ?? [])
+    if (!files.length) return
     setBusy(true)
     let occ: Expense[]
     try {
@@ -325,7 +327,7 @@ function BulkAttach({ subscriptionId, onDone }: { subscriptionId: number; onDone
     const done: string[] = []
     const skipped: string[] = []
     const failed: string[] = []
-    for (const file of Array.from(files)) {
+    for (const file of files) {
       // D'abord le n° de facture du fournisseur dans le nom du fichier, sinon la date.
       const byNumber = occ.find((e) => e.vendor_invoice_no && file.name.includes(e.vendor_invoice_no))
       const d = dateFromFilename(file.name)
@@ -348,7 +350,7 @@ function BulkAttach({ subscriptionId, onDone }: { subscriptionId: number; onDone
         skipped.length ? `Aucune échéance trouvée pour : ${skipped.join(', ')}.` : '',
         failed.length ? `Échec de l’envoi — ${failed.join(' · ')}` : '',
       ].filter(Boolean).join(' '),
-      failed.length === 0 && skipped.length === 0,
+      done.length > 0 && failed.length === 0 && skipped.length === 0,
     )
   }
   return (
