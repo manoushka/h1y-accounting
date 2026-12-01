@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router'
-import { Car, ChevronDown, Paperclip, Plus, Receipt, Repeat, UserRound } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router'
+import { Car, ChevronDown, ExternalLink, FolderOpen, Paperclip, Plus, Receipt, Repeat, UserRound, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -13,6 +13,7 @@ import { EmptyState, ErrorText, Field, PageHeader, SearchBox, useDebounced } fro
 import { api, useApi } from '@/lib/api'
 import { attributionLabel, attributionOptions, formatDate, GST_RATE, QST_RATE } from '@/lib/documents'
 import { fromCents, toCents } from '@/lib/money'
+import { pickFolder, uploadExpenseFile, type DriveStatus } from '@/lib/drive'
 import { cn, formatMoney } from '@/lib/utils'
 import type { Project } from '@/pages/projects'
 import type { Collaborator } from '@/pages/collaborators'
@@ -428,13 +429,19 @@ export function ExpenseSheet({
   const { data: collaborators } = useApi<Collaborator[]>(open && type === 'pigiste' ? '/collaborators' : null)
   const kmRate = settings?.km_rate_cents ? fromCents(Number(settings.km_rate_cents)) : undefined
 
+  const { data: drive } = useApi<DriveStatus>(open ? '/drive/status' : null)
+  const driveReady = !!drive?.connected && !!drive.folder_id
   const [f, setF] = useState<Form>(() => initialForm(type, expense, preset, kmRate))
+  const [file, setFile] = useState<File | null>(null)
+  const [attached, setAttached] = useState<{ name: string | null; url: string | null }>({ name: null, url: null })
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     if (!open) return
     setF(initialForm(type, expense, preset, kmRate))
+    setFile(null)
+    setAttached({ name: expense?.file_name ?? null, url: expense?.file_url ?? null })
     setError(null)
     setSaving(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -488,15 +495,35 @@ export function ExpenseSheet({
       is_capital: f.is_capital,
       rebillable: f.rebillable,
     }
+    let id = expense?.id
     try {
       if (expense) await api(`/expenses/${expense.id}`, { method: 'PATCH', body })
-      else await api('/expenses', { method: 'POST', body })
-      onOpenChange(false)
-      onSaved()
+      else id = (await api<{ id: number }>('/expenses', { method: 'POST', body })).id
     } catch (err) {
       setError((err as Error).message)
       setSaving(false)
+      return
     }
+    if (file && id) {
+      try {
+        await uploadExpenseFile(id, file)
+      } catch (err) {
+        // La dépense est enregistrée ; seule la pièce jointe a échoué.
+        setError(`Dépense enregistrée, mais la pièce jointe n’a pas pu être envoyée : ${(err as Error).message}`)
+        setSaving(false)
+        onSaved()
+        return
+      }
+    }
+    onOpenChange(false)
+    onSaved()
+  }
+
+  const detach = async () => {
+    if (!expense || !confirm('Retirer la pièce jointe ? Le fichier sera mis à la corbeille dans Drive.')) return
+    await api(`/expenses/${expense.id}/file`, { method: 'DELETE' })
+    setAttached({ name: null, url: null })
+    onSaved()
   }
 
   const remove = async () => {
@@ -713,9 +740,39 @@ export function ExpenseSheet({
           </div>
         )}
 
-        <div className="flex items-center gap-2 rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
-          <Paperclip className="size-4" />
-          Pièce jointe (PDF ou photo) : bientôt, dans votre dossier Google Drive.
+        <div className="flex flex-col gap-2">
+          <Label>Pièce jointe (PDF ou photo)</Label>
+          {attached.url && !file ? (
+            <div className="flex items-center gap-2 rounded-lg border p-3 text-sm">
+              <Paperclip className="size-4 shrink-0 text-muted-foreground" />
+              <a href={attached.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate underline">{attached.name ?? 'Fichier'}</a>
+              <ExternalLink className="size-3.5 shrink-0 text-muted-foreground" />
+              {driveReady && (
+                <label className="cursor-pointer text-xs text-muted-foreground underline">
+                  Remplacer
+                  <input type="file" accept="application/pdf,image/*" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+                </label>
+              )}
+              <Button type="button" variant="ghost" size="sm" aria-label="Retirer la pièce jointe" onClick={detach}><X /></Button>
+            </div>
+          ) : driveReady ? (
+            <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed p-3 text-sm text-muted-foreground hover:bg-muted/40">
+              <Paperclip className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{file ? file.name : 'Choisir un fichier…'}</span>
+              {file ? (
+                <button type="button" className="text-xs underline" onClick={(e) => { e.preventDefault(); setFile(null) }}>Enlever</button>
+              ) : (
+                <span className="text-xs">→ Drive / {drive?.folder_name} / {type === 'pigiste' ? 'Pigistes' : 'Dépenses'}</span>
+              )}
+              <input type="file" accept="application/pdf,image/*" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            </label>
+          ) : (
+            <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+              <FolderOpen className="mr-1.5 inline size-4" />
+              Connecte Google Drive et choisis le dossier du studio dans{' '}
+              <Link to="/parametres" className="underline" onClick={() => onOpenChange(false)}>Paramètres</Link> pour joindre des fichiers.
+            </p>
+          )}
         </div>
 
         <ErrorText>{error}</ErrorText>
@@ -834,5 +891,68 @@ export function CollaboratorInvoices({ collaboratorId }: { collaboratorId: numbe
         onSaved={reload}
       />
     </Card>
+  )
+}
+
+/** Connexion Google Drive (Paramètres). */
+export function DriveSettings() {
+  const [params, setParams] = useSearchParams()
+  const { data: status, reload } = useApi<DriveStatus>('/drive/status')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const flag = params.get('drive')
+
+  const choose = async () => {
+    if (!status) return
+    setError(null)
+    setBusy(true)
+    try {
+      const folder = await pickFolder(status)
+      if (folder) {
+        await api('/drive/folder', { method: 'PUT', body: folder })
+        reload()
+      }
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  useEffect(() => {
+    if (flag === 'refuse') setError('Google n’a pas donné l’accès au Drive : coche l’autorisation Drive lors de la connexion.')
+    if (flag === 'erreur') setError('Google n’a pas renvoyé d’accès durable. Réessaie « Connecter Google Drive ».')
+    if (flag) setParams({}, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flag])
+
+  if (!status) return null
+  return (
+    <div className="flex flex-col gap-4 text-sm">
+      {!status.connected ? (
+        <>
+          <p className="text-muted-foreground">
+            Les reçus et factures joints aux dépenses sont rangés dans un dossier de votre Google Drive (sous-dossiers « Dépenses / 2026 » et « Pigistes / 2026 »).
+            Le portail ne voit que les fichiers qu’il a lui-même créés.
+          </p>
+          <div><Button render={<a href="/api/auth/drive" />}>Connecter Google Drive</Button></div>
+        </>
+      ) : (
+        <>
+          <div className="grid gap-2 rounded-lg bg-muted/50 p-3">
+            <div><span className="text-muted-foreground">Compte : </span>{status.email ?? '—'}</div>
+            <div><span className="text-muted-foreground">Dossier : </span>{status.folder_name ?? <span className="text-amber-700">pas encore choisi</span>}</div>
+          </div>
+          {flag === 'choisir' && !status.folder_id && <p className="text-emerald-700">Drive connecté. Choisis maintenant le dossier du studio.</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" onClick={choose} disabled={busy}><FolderOpen /> {status.folder_id ? 'Changer de dossier' : 'Choisir le dossier'}</Button>
+            <Button type="button" variant="ghost" onClick={async () => { if (confirm('Déconnecter Google Drive ? Les fichiers restent dans le Drive.')) { await api('/drive', { method: 'DELETE' }); reload() } }}>
+              Déconnecter
+            </Button>
+          </div>
+        </>
+      )}
+      <ErrorText>{error}</ErrorText>
+    </div>
   )
 }

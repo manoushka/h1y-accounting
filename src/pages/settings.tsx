@@ -6,7 +6,7 @@ import { ErrorText, Field, PageHeader } from '@/components/page'
 import { api, useApi } from '@/lib/api'
 import { provinces } from '@/lib/labels'
 import { fromCents, toCents } from '@/lib/money'
-import { ExpenseSettings } from '@/pages/expenses'
+import { DriveSettings, ExpenseSettings } from '@/pages/expenses'
 
 type S = Record<string, string | null>
 type Counters = { year: number; facture: { next: number; preview: string }; devis: { next: number; preview: string } }
@@ -100,6 +100,11 @@ export function SettingsPage() {
         <Card className="gap-5">
           <h2 className="font-semibold">Dépenses</h2>
           <ExpenseSettings kmRate={kmRate} onKmRate={(r) => { setSaved(false); setKmRate(r) }} />
+        </Card>
+
+        <Card className="gap-5" id="drive">
+          <h2 className="font-semibold">Google Drive</h2>
+          <DriveSettings />
         </Card>
 
         {counters && (

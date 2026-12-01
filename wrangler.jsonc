@@ -16,7 +16,9 @@
     }
   ],
   "vars": {
-    "GOOGLE_CLIENT_ID": "186749380202-4614k8emnvb3kn2u273jehhv1eo4ac1f.apps.googleusercontent.com"
+    "GOOGLE_CLIENT_ID": "186749380202-4614k8emnvb3kn2u273jehhv1eo4ac1f.apps.googleusercontent.com",
+    // Clé publique (restreinte au portail) pour le sélecteur de dossier Google Drive.
+    "GOOGLE_API_KEY": "AIzaSyBCX9TmSem78q10RzwWoPkWgwaz8Ubd2a0"
   },
   "observability": { "enabled": true }
 }

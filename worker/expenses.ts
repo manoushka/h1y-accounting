@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import type { AppEnv } from './types'
+import { isDriveError, trashOnDrive, uploadToDrive } from './drive'
 
 /* ------------------------------------------------------------------ */
 /* Dépenses de la compagnie, kilométrage et factures de pigistes      */
@@ -48,8 +49,6 @@ async function clean(db: D1Database, body: Body): Promise<{ data?: Record<string
     recurrence: null,
     is_capital: body.is_capital ? 1 : 0,
     rebillable: body.rebillable ? 1 : 0,
-    file_name: text(body.file_name),
-    file_url: text(body.file_url),
   }
 
   if (type === 'kilometrage') {
@@ -267,6 +266,46 @@ expenses.patch('/:id{[0-9]+}', async (c) => {
   return r.error ? c.json({ error: r.error }, 400) : c.json({ id: r.id })
 })
 
+/** Pièce jointe : envoyée dans Google Drive (Dépenses/2026 ou Pigistes/2026). */
+expenses.post('/:id{[0-9]+}/file', async (c) => {
+  const id = Number(c.req.param('id'))
+  const e = await c.env.DB.prepare(
+    `SELECT e.*, col.name AS collaborator_name FROM expenses e LEFT JOIN collaborators col ON col.id = e.collaborator_id WHERE e.id = ?`,
+  )
+    .bind(id)
+    .first<Record<string, unknown>>()
+  if (!e) return c.json({ error: 'Introuvable' }, 404)
+  const form = await c.req.formData()
+  const file = form.get('file')
+  if (!(file instanceof File) || file.size === 0) return c.json({ error: 'Fichier manquant' }, 400)
+  if (file.size > 25 * 1024 * 1024) return c.json({ error: 'Fichier trop lourd (25 Mo max).' }, 400)
+
+  const ext = (file.name.match(/\.[a-z0-9]{2,5}$/i)?.[0] ?? '').toLowerCase()
+  const who = String(e.type === 'pigiste' ? e.collaborator_name : e.type === 'kilometrage' ? 'Kilométrage' : e.vendor ?? 'Dépense')
+  const amount = (Number(e.total_cents) / 100).toFixed(2).replace('.', ',')
+  const name = `${e.date} — ${who}${e.vendor_invoice_no ? ` ${e.vendor_invoice_no}` : ''} — ${amount} $${ext}`.replace(/[\\/:*?"<>|]/g, '-')
+  const folder = e.type === 'pigiste' ? 'Pigistes' : 'Dépenses'
+  try {
+    const up = await uploadToDrive(c.env, file, name, [folder, String(e.date).slice(0, 4)])
+    if (e.file_key) await trashOnDrive(c.env, String(e.file_key))
+    await c.env.DB.prepare("UPDATE expenses SET file_key = ?, file_name = ?, file_url = ?, updated_at = datetime('now') WHERE id = ?")
+      .bind(up.id, up.name, up.webViewLink, id)
+      .run()
+    return c.json({ file_name: up.name, file_url: up.webViewLink })
+  } catch (err) {
+    if (isDriveError(err)) return c.json({ error: err.message }, 400)
+    throw err
+  }
+})
+
+expenses.delete('/:id{[0-9]+}/file', async (c) => {
+  const id = Number(c.req.param('id'))
+  const e = await c.env.DB.prepare('SELECT file_key FROM expenses WHERE id = ?').bind(id).first<{ file_key: string | null }>()
+  if (e?.file_key) await trashOnDrive(c.env, e.file_key).catch(() => null)
+  await c.env.DB.prepare("UPDATE expenses SET file_key = NULL, file_name = NULL, file_url = NULL, updated_at = datetime('now') WHERE id = ?").bind(id).run()
+  return c.json({ ok: true })
+})
+
 /** Marquer payée / à payer (factures de pigistes). */
 expenses.post('/:id{[0-9]+}/status', async (c) => {
   const { status, paid_on } = await c.req.json<{ status: string; paid_on?: string }>()
@@ -302,6 +341,8 @@ expenses.delete('/:id{[0-9]+}', async (c) => {
       ])
     }
   }
+  const f = await c.env.DB.prepare('SELECT file_key FROM expenses WHERE id = ?').bind(id).first<{ file_key: string | null }>()
+  if (f?.file_key) await trashOnDrive(c.env, f.file_key).catch(() => null)
   await c.env.DB.prepare('DELETE FROM expenses WHERE id = ?').bind(id).run()
   return c.json({ ok: true })
 })

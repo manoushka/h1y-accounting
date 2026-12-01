@@ -1,6 +1,7 @@
 import { Hono, type MiddlewareHandler } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import type { AppEnv } from './types'
+import { DRIVE_SCOPE, DRIVE_STATE_PREFIX, saveDriveGrant } from './drive'
 
 const SESSION_COOKIE = 'h1y_session'
 const STATE_COOKIE = 'h1y_oauth_state'
@@ -37,6 +38,24 @@ auth.get('/login', (c) => {
   return c.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params}`)
 })
 
+/** Connexion Google Drive du studio (depuis Paramètres) : même redirection que la connexion. */
+auth.get('/drive', async (c) => {
+  const user = await sessionUser(c.env.DB, getCookie(c, SESSION_COOKIE))
+  if (!user) return c.redirect('/')
+  const state = DRIVE_STATE_PREFIX + randomToken(16)
+  setCookie(c, STATE_COOKIE, state, { httpOnly: true, secure: true, sameSite: 'Lax', path: '/api/auth', maxAge: 600 })
+  const params = new URLSearchParams({
+    client_id: c.env.GOOGLE_CLIENT_ID,
+    redirect_uri: callbackUrl(c.req.url),
+    response_type: 'code',
+    scope: `openid email ${DRIVE_SCOPE}`,
+    access_type: 'offline',
+    prompt: 'consent select_account',
+    state,
+  })
+  return c.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params}`)
+})
+
 auth.get('/callback', async (c) => {
   const fail = (reason: string) => c.redirect(`/?erreur=${encodeURIComponent(reason)}`)
   const { code, state, error } = c.req.query()
@@ -57,7 +76,18 @@ auth.get('/callback', async (c) => {
     }),
   })
   if (!res.ok) return fail('google')
-  const { id_token } = await res.json<{ id_token?: string }>()
+  const tokens = await res.json<{ id_token?: string; refresh_token?: string; access_token?: string; expires_in?: number; scope?: string }>()
+
+  // Retour de l'autorisation Google Drive (pas une connexion au portail).
+  if (state.startsWith(DRIVE_STATE_PREFIX)) {
+    const user = await sessionUser(c.env.DB, getCookie(c, SESSION_COOKIE))
+    if (!user) return c.redirect('/')
+    if (!tokens.scope?.includes(DRIVE_SCOPE)) return c.redirect('/parametres?drive=refuse')
+    const ok = await saveDriveGrant(c.env, user.id, tokens)
+    return c.redirect(ok ? '/parametres?drive=choisir' : '/parametres?drive=erreur')
+  }
+
+  const { id_token } = tokens
   if (!id_token) return fail('google')
 
   // Jeton reçu directement de Google par HTTPS : on lit son contenu.
@@ -91,14 +121,16 @@ auth.post('/logout', async (c) => {
   return c.json({ ok: true })
 })
 
-export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
-  const token = getCookie(c, SESSION_COOKIE)
-  if (!token) return c.json({ error: 'non_connecte' }, 401)
-  const user = await c.env.DB.prepare(
-    "SELECT u.id, u.code, u.name, u.email FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires_at > ?",
-  )
+async function sessionUser(db: D1Database, token: string | undefined) {
+  if (!token) return null
+  return db
+    .prepare('SELECT u.id, u.code, u.name, u.email FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires_at > ?')
     .bind(token, new Date().toISOString())
     .first<AppEnv['Variables']['user']>()
+}
+
+export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const user = await sessionUser(c.env.DB, getCookie(c, SESSION_COOKIE))
   if (!user) return c.json({ error: 'non_connecte' }, 401)
   c.set('user', user)
   await next()
