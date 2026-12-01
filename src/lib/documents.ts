@@ -172,7 +172,8 @@ export const attributionOptions = [
 ]
 
 export function attributionLabel(pct: number) {
-  return attributionOptions.find((o) => o.value === pct)?.label ?? `J ${pct} % / M ${100 - pct} %`
+  const f = (n: number) => n.toLocaleString('fr-CA', { maximumFractionDigits: 1 })
+  return attributionOptions.find((o) => o.value === pct)?.label ?? `J ${f(pct)} % / M ${f(100 - pct)} %`
 }
 
 export const parseJson = <T,>(s: string | null | undefined): T | null => {
