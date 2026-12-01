@@ -9,6 +9,7 @@ import { ClientDetail, ClientsList } from '@/pages/clients'
 import { ProjectDetail, ProjectsList } from '@/pages/projects'
 import { CollaboratorDetail, CollaboratorsList } from '@/pages/collaborators'
 import { ExpensesPage } from '@/pages/expenses'
+import { ExpenseReportDetail, ExpenseReportPrint, ExpenseReportsList } from '@/pages/expense-reports'
 import { DocumentsList } from '@/pages/documents-list'
 import { DocumentEditor } from '@/pages/document-editor'
 import { DocumentDetail } from '@/pages/document-detail'
@@ -81,6 +82,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="documents/:id/imprimer" element={<DocumentPrint />} />
+        <Route path="notes-de-frais/:id/imprimer" element={<ExpenseReportPrint />} />
         <Route element={<Layout user={user} onLogout={logout} />}>
           <Route path="devis" element={<DocumentsList key="devis" type="devis" />} />
           <Route path="devis/nouveau" element={<DocumentEditor key="devis-new" type="devis" />} />
@@ -100,6 +102,8 @@ export default function App() {
           <Route path="projets/:id" element={<ProjectDetail />} />
           <Route path="projets/:id/modifier" element={<OpenEdit base="/projets" />} />
           <Route path="depenses" element={<ExpensesPage />} />
+          <Route path="notes-de-frais" element={<ExpenseReportsList />} />
+          <Route path="notes-de-frais/:id" element={<ExpenseReportDetail />} />
           <Route path="pigistes" element={<CollaboratorsList />} />
           <Route path="pigistes/nouveau" element={<OpenNew base="/pigistes" />} />
           <Route path="pigistes/:id" element={<CollaboratorDetail />} />

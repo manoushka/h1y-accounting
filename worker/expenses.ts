@@ -65,11 +65,26 @@ async function clean(db: D1Database, body: Body): Promise<{ data?: Record<string
     }
   }
 
+  // Dépense d'une note de frais : payée de sa poche par l'associé de la note.
+  const reportId = intOrNull(body.expense_report_id)
+  if (reportId) {
+    if (type === 'pigiste') return { error: 'Une facture de pigiste ne va pas dans une note de frais.' }
+    const report = await db
+      .prepare('SELECT r.status, u.code FROM expense_reports r JOIN users u ON u.id = r.user_id WHERE r.id = ?')
+      .bind(reportId)
+      .first<{ status: string; code: string }>()
+    if (!report) return { error: 'Note de frais introuvable' }
+    if (report.status !== 'brouillon') return { error: 'Remets la note en brouillon pour la modifier.' }
+    Object.assign(d, { expense_report_id: reportId, paid_with: report.code, reimbursement_status: 'dans_note' })
+  } else {
+    Object.assign(d, { expense_report_id: null, paid_with: 'compagnie', reimbursement_status: null })
+  }
+
   if (type === 'depense') {
     d.vendor = text(body.vendor)
     if (!d.vendor) return { error: 'Fournisseur requis' }
     d.vendor_invoice_no = text(body.vendor_invoice_no)
-    if (body.recurrence === 'mensuelle' || body.recurrence === 'annuelle') d.recurrence = body.recurrence
+    if (!reportId && (body.recurrence === 'mensuelle' || body.recurrence === 'annuelle')) d.recurrence = body.recurrence
   }
 
   if (type === 'pigiste') {
@@ -239,8 +254,13 @@ async function write(c: { env: { DB: D1Database }; get: (k: 'user') => { id: num
   const { data, error } = await clean(c.env.DB, body)
   if (error || !data) return { error }
   if (id) {
-    const existing = await c.env.DB.prepare('SELECT recurring_from FROM expenses WHERE id = ?').bind(id).first<{ recurring_from: number | null }>()
+    const existing = await c.env.DB.prepare(
+      'SELECT e.recurring_from, r.status AS report_status FROM expenses e LEFT JOIN expense_reports r ON r.id = e.expense_report_id WHERE e.id = ?',
+    )
+      .bind(id)
+      .first<{ recurring_from: number | null; report_status: string | null }>()
     if (!existing) return { error: 'Introuvable' }
+    if (existing.report_status && existing.report_status !== 'brouillon') return { error: 'Remets la note en brouillon pour la modifier.' }
     if (existing.recurring_from) delete data.recurrence // une échéance générée n'est pas un modèle
     const cols = Object.keys(data)
     await c.env.DB.prepare(`UPDATE expenses SET ${cols.map((k) => `${k} = ?`).join(', ')}, updated_at = datetime('now') WHERE id = ?`)
@@ -284,7 +304,7 @@ expenses.post('/:id{[0-9]+}/file', async (c) => {
   const who = String(e.type === 'pigiste' ? e.collaborator_name : e.type === 'kilometrage' ? 'Kilométrage' : e.vendor ?? 'Dépense')
   const amount = (Number(e.total_cents) / 100).toFixed(2).replace('.', ',')
   const name = `${e.date} — ${who}${e.vendor_invoice_no ? ` ${e.vendor_invoice_no}` : ''} — ${amount} $${ext}`.replace(/[\\/:*?"<>|]/g, '-')
-  const folder = e.type === 'pigiste' ? 'Pigistes' : 'Dépenses'
+  const folder = e.expense_report_id ? 'Notes de frais' : e.type === 'pigiste' ? 'Pigistes' : 'Dépenses'
   try {
     const up = await uploadToDrive(c.env, file, name, [String(e.date).slice(0, 4), folder])
     if (e.file_key) await trashOnDrive(c.env, String(e.file_key))
@@ -327,6 +347,12 @@ expenses.post('/:id{[0-9]+}/recurrence', async (c) => {
 
 expenses.delete('/:id{[0-9]+}', async (c) => {
   const id = Number(c.req.param('id'))
+  const locked = await c.env.DB.prepare(
+    "SELECT 1 FROM expenses e JOIN expense_reports r ON r.id = e.expense_report_id WHERE e.id = ? AND r.status <> 'brouillon'",
+  )
+    .bind(id)
+    .first()
+  if (locked) return c.json({ error: 'Remets la note en brouillon pour la modifier.' }, 400)
   // Supprimer le modèle d'un abonnement : l'échéance suivante devient le modèle.
   const t = await c.env.DB.prepare('SELECT recurrence, recurrence_active FROM expenses WHERE id = ?').bind(id).first<{
     recurrence: string | null

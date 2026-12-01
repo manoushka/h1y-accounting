@@ -49,7 +49,7 @@ const sections: NavSection[] = [
     title: 'Dépenses',
     items: [
       { to: '/depenses', label: 'Dépenses', icon: Receipt },
-      { label: 'Notes de frais', icon: ReceiptText },
+      { to: '/notes-de-frais', label: 'Notes de frais', icon: ReceiptText },
     ],
   },
   {
@@ -90,6 +90,7 @@ function NewButton({ onNavigate }: { onNavigate?: () => void }) {
           <MenuLabel>Dépenses</MenuLabel>
           <MenuItem onClick={() => go('/depenses?nouveau=depense')}><Receipt /> Dépense</MenuItem>
           <MenuItem onClick={() => go('/depenses?nouveau=pigiste')}><UserRound /> Facture de pigiste</MenuItem>
+          <MenuItem onClick={() => go('/notes-de-frais?nouveau=1')}><ReceiptText /> Note de frais</MenuItem>
         </MenuGroup>
       </MenuContent>
     </Menu>

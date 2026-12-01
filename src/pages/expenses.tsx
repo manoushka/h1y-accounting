@@ -414,6 +414,7 @@ export function ExpenseSheet({
   type,
   expense,
   preset,
+  reportId,
   onSaved,
 }: {
   open: boolean
@@ -421,6 +422,8 @@ export function ExpenseSheet({
   type: ExpenseType
   expense?: Expense
   preset?: Partial<Form>
+  /** Dépense d'une note de frais (payée de sa poche). */
+  reportId?: number
   onSaved: () => void
 }) {
   const { data: settings } = useApi<Record<string, string | null>>(open ? '/settings' : null)
@@ -494,6 +497,7 @@ export function ExpenseSheet({
       recurrence: f.recurrence || null,
       is_capital: f.is_capital,
       rebillable: f.rebillable,
+      expense_report_id: reportId ?? null,
     }
     let id = expense?.id
     try {
@@ -544,6 +548,7 @@ export function ExpenseSheet({
       open={open}
       onOpenChange={onOpenChange}
       title={`${expense ? 'Modifier' : 'Nouvelle'} ${type === 'depense' ? 'dépense' : type === 'kilometrage' ? 'dépense de kilométrage' : 'facture de pigiste'}`}
+      description={reportId ? 'Payée de ta poche : elle te sera remboursée avec la note de frais.' : undefined}
       footer={
         <>
           <Button type="submit" form="expense-form" disabled={saving}>{saving ? 'Enregistrement…' : 'Enregistrer'}</Button>
@@ -716,7 +721,7 @@ export function ExpenseSheet({
         {/* Options */}
         {type === 'depense' && (
           <div className="flex flex-col gap-3">
-            {!generated && (
+            {!generated && !reportId && (
               <div className="flex items-center gap-3">
                 <Switch checked={f.recurrence !== ''} onCheckedChange={(on) => set('recurrence', on ? 'mensuelle' : '')} />
                 <Label>Récurrente (abonnement)</Label>
@@ -762,7 +767,7 @@ export function ExpenseSheet({
               {file ? (
                 <button type="button" className="text-xs underline" onClick={(e) => { e.preventDefault(); setFile(null) }}>Enlever</button>
               ) : (
-                <span className="text-xs">→ Drive / {drive?.folder_name} / {f.date.slice(0, 4)} / {type === 'pigiste' ? 'Pigistes' : 'Dépenses'}</span>
+                <span className="text-xs">→ Drive / {drive?.folder_name} / {f.date.slice(0, 4)} / {reportId ? 'Notes de frais' : type === 'pigiste' ? 'Pigistes' : 'Dépenses'}</span>
               )}
               <input type="file" accept="application/pdf,image/*" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
             </label>
