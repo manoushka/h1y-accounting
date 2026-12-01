@@ -13,7 +13,7 @@ import { api, useApi } from '@/lib/api'
 import { confirmDelete } from '@/lib/form'
 import { languages, projectStatus, projectStatusTone, provinces } from '@/lib/labels'
 import { formatMoney, formatPhone, initials } from '@/lib/utils'
-import type { Project } from '@/pages/projects'
+import { ProjectSheet, type Project } from '@/pages/projects'
 import { DocumentsTable } from '@/pages/documents-list'
 import type { DocSummary } from '@/lib/documents'
 
@@ -136,7 +136,8 @@ export function ClientDetail() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const { data: client, error, reload } = useApi<Client>(`/clients/${id}`)
-  const { data: projects } = useApi<Project[]>(`/projects?client_id=${id}`)
+  const { data: projects, reload: reloadProjects } = useApi<Project[]>(`/projects?client_id=${id}`)
+  const [newProject, setNewProject] = useState(false)
   const { data: invoices } = useApi<DocSummary[]>(`/documents?type=facture&client_id=${id}`)
   const { data: quotes } = useApi<DocSummary[]>(`/documents?type=devis&client_id=${id}`)
   const [editing, setEditing] = useState(false)
@@ -174,7 +175,7 @@ export function ClientDetail() {
               <MenuContent align="end">
                 <MenuItem onClick={() => navigate(`/devis/nouveau?client=${id}`)}><FileSignature /> Nouveau devis</MenuItem>
                 <MenuItem onClick={() => navigate(`/factures/nouveau?client=${id}`)}><FileText /> Nouvelle facture</MenuItem>
-                <MenuItem onClick={() => navigate(`/projets/nouveau?client=${id}`)}><FolderKanban /> Nouveau projet</MenuItem>
+                <MenuItem onClick={() => setNewProject(true)}><FolderKanban /> Nouveau projet</MenuItem>
                 <MenuSeparator />
                 <MenuItem onClick={remove} className="text-destructive [&_svg]:text-destructive"><Trash2 /> Supprimer le client</MenuItem>
               </MenuContent>
@@ -291,7 +292,7 @@ export function ClientDetail() {
 
         <TabsPanel value="projets">
           <div className="mb-4 flex justify-end">
-            <Button variant="outline" size="sm" render={<Link to={`/projets/nouveau?client=${id}`} />}>
+            <Button variant="outline" size="sm" onClick={() => setNewProject(true)}>
               <Plus /> Nouveau projet
             </Button>
           </div>
@@ -313,6 +314,15 @@ export function ClientDetail() {
       </Tabs>
 
       <ClientSheet open={editing} onOpenChange={setEditing} client={client} onSaved={() => reload()} />
+      <ProjectSheet
+        open={newProject}
+        onOpenChange={setNewProject}
+        clientId={client.id}
+        onSaved={() => {
+          reloadProjects()
+          setParams({ onglet: 'projets' }, { replace: true })
+        }}
+      />
     </>
   )
 }

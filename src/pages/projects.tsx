@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { ExternalLink, Plus } from 'lucide-react'
+import { ChevronDown, ExternalLink, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input, NativeSelect } from '@/components/ui/input'
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/menu'
+import { Sheet } from '@/components/ui/sheet'
 import { EmptyState, ErrorText, Field, InfoRow, PageHeader, SearchBox, useDebounced } from '@/components/page'
 import { useApi } from '@/lib/api'
-import { confirmDelete, pick, useResourceForm } from '@/lib/form'
+import { confirmDelete, useSheetForm } from '@/lib/form'
 import { projectStatus, projectStatusTone } from '@/lib/labels'
 import { cn } from '@/lib/utils'
 import type { Client } from '@/pages/clients'
@@ -36,6 +38,10 @@ const filters = [
 ]
 
 export function ProjectsList() {
+  const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const creating = params.get('nouveau') === '1'
+  const setCreating = (v: boolean) => setParams(v ? { nouveau: '1' } : {}, { replace: true })
   const [q, setQ] = useState('')
   const [status, setStatus] = useState('')
   const dq = useDebounced(q)
@@ -46,7 +52,7 @@ export function ProjectsList() {
       <PageHeader
         title="Projets"
         actions={
-          <Button render={<Link to="/projets/nouveau" />}>
+          <Button onClick={() => setCreating(true)}>
             <Plus /> Nouveau projet
           </Button>
         }
@@ -89,6 +95,12 @@ export function ProjectsList() {
           ))}
         </div>
       )}
+      <ProjectSheet
+        open={creating}
+        onOpenChange={setCreating}
+        clientId={params.get('client') ?? undefined}
+        onSaved={(id) => navigate(`/projets/${id}`)}
+      />
     </>
   )
 }
@@ -96,9 +108,12 @@ export function ProjectsList() {
 export function ProjectDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { data: p, error } = useApi<Project>(`/projects/${id}`)
+  const [params, setParams] = useSearchParams()
+  const { data: p, error, reload } = useApi<Project>(`/projects/${id}`)
   const { data: docs } = useApi<DocSummary[]>(`/documents?project_id=${id}`)
   const [delError, setDelError] = useState<string | null>(null)
+  const editing = params.get('modifier') === '1'
+  const setEditing = (v: boolean) => setParams(v ? { modifier: '1' } : {}, { replace: true })
 
   if (error) return <ErrorText>{error}</ErrorText>
   if (!p) return null
@@ -123,8 +138,15 @@ export function ProjectDetail() {
         }
         actions={
           <>
-            <Button variant="outline" render={<Link to={`/projets/${id}/modifier`} />}>Modifier</Button>
-            <Button variant="ghost" className="text-destructive" onClick={remove}>Supprimer</Button>
+            <Button variant="outline" onClick={() => setEditing(true)}>Modifier</Button>
+            <Menu>
+              <MenuTrigger render={<Button variant="outline" />}>
+                Plus <ChevronDown />
+              </MenuTrigger>
+              <MenuContent align="end">
+                <MenuItem onClick={remove} className="text-destructive [&_svg]:text-destructive"><Trash2 /> Supprimer le projet</MenuItem>
+              </MenuContent>
+            </Menu>
           </>
         }
       />
@@ -165,9 +187,12 @@ export function ProjectDetail() {
           </CardContent>
         </Card>
       </div>
+      <ProjectSheet open={editing} onOpenChange={setEditing} project={p} onSaved={() => reload()} />
     </>
   )
 }
+
+/* ---------- Panneau création / modification ---------- */
 
 const emptyProject = {
   client_id: '' as string | number,
@@ -177,30 +202,46 @@ const emptyProject = {
   notion_url: '',
 }
 
-export function ProjectForm() {
-  const { id } = useParams()
-  const [params] = useSearchParams()
-  const { data } = useApi<Project>(id ? `/projects/${id}` : null)
-  const { data: clients } = useApi<Client[]>('/clients')
-  const { data: users } = useApi<User[]>('/users')
-  const form = useResourceForm({
-    initial: { ...emptyProject, client_id: (params.get('client') ?? '') as string | number },
+export function ProjectSheet({
+  open,
+  onOpenChange,
+  project,
+  clientId,
+  onSaved,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  project?: Project
+  clientId?: string | number
+  onSaved: (id: number) => void
+}) {
+  const { data: clients } = useApi<Client[]>(open ? '/clients' : null)
+  const { data: users } = useApi<User[]>(open ? '/users' : null)
+  const form = useSheetForm({
+    open,
+    initial: { ...emptyProject, client_id: clientId ?? '' },
+    row: project,
     endpoint: '/projects',
-    id,
-    detailPath: (pid) => `/projets/${pid}`,
+    onClose: () => onOpenChange(false),
+    onSaved,
   })
-  const { setValues } = form
-
-  useEffect(() => {
-    if (data) setValues(pick(emptyProject, data))
-  }, [data, setValues])
-
-  if (id && !data) return null
 
   return (
-    <>
-      <PageHeader back={id ? `/projets/${id}` : '/projets'} title={id ? 'Modifier le projet' : 'Nouveau projet'} />
-      <form onSubmit={form.submit} className="flex max-w-2xl flex-col gap-5">
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={project ? 'Modifier le projet' : 'Nouveau projet'}
+      footer={
+        <>
+          <Button type="submit" form="project-form" disabled={form.saving}>{form.saving ? 'Enregistrement…' : 'Enregistrer'}</Button>
+          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Annuler</Button>
+        </>
+      }
+    >
+      <form id="project-form" onSubmit={form.submit} className="flex flex-col gap-5">
+        <Field label="Nom du projet *">
+          <Input required autoFocus={!project} {...form.bind('name')} />
+        </Field>
         <Field label="Client *" hint={clients?.length === 0 ? "Crée d'abord un client." : undefined}>
           <NativeSelect required {...form.bind('client_id')}>
             <option value="">Choisir un client…</option>
@@ -208,9 +249,6 @@ export function ProjectForm() {
               <option key={c.id} value={c.id}>{c.company}</option>
             ))}
           </NativeSelect>
-        </Field>
-        <Field label="Nom du projet *">
-          <Input required {...form.bind('name')} />
         </Field>
         <div className="grid gap-5 sm:grid-cols-2">
           <Field label="Statut">
@@ -233,11 +271,7 @@ export function ProjectForm() {
           <Input type="url" placeholder="https://www.notion.so/…" {...form.bind('notion_url')} />
         </Field>
         <ErrorText>{form.error}</ErrorText>
-        <div className="flex gap-2">
-          <Button type="submit" disabled={form.saving}>{form.saving ? 'Enregistrement…' : 'Enregistrer'}</Button>
-          <Button type="button" variant="ghost" render={<Link to={id ? `/projets/${id}` : '/projets'} />}>Annuler</Button>
-        </div>
       </form>
-    </>
+    </Sheet>
   )
 }

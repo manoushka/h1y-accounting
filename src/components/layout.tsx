@@ -82,8 +82,8 @@ function NewButton({ onNavigate }: { onNavigate?: () => void }) {
         <MenuSeparator />
         <MenuGroup>
           <MenuLabel>Production</MenuLabel>
-          <MenuItem onClick={() => go('/projets/nouveau')}><FolderKanban /> Projet</MenuItem>
-          <MenuItem onClick={() => go('/pigistes/nouveau')}><UserRound /> Pigiste</MenuItem>
+          <MenuItem onClick={() => go('/projets?nouveau=1')}><FolderKanban /> Projet</MenuItem>
+          <MenuItem onClick={() => go('/pigistes?nouveau=1')}><UserRound /> Pigiste</MenuItem>
         </MenuGroup>
         <MenuSeparator />
         <MenuGroup>

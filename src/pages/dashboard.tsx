@@ -64,8 +64,8 @@ export function Dashboard({ user }: { user: SessionUser }) {
         <Button variant="outline" render={<Link to="/devis/nouveau" />}><Plus /> Devis</Button>
         <Button variant="outline" render={<Link to="/factures/nouveau" />}><Plus /> Facture</Button>
         <Button variant="outline" render={<Link to="/clients?nouveau=1" />}><Plus /> Client</Button>
-        <Button variant="outline" render={<Link to="/projets/nouveau" />}><Plus /> Projet</Button>
-        <Button variant="outline" render={<Link to="/pigistes/nouveau" />}><Plus /> Pigiste</Button>
+        <Button variant="outline" render={<Link to="/projets?nouveau=1" />}><Plus /> Projet</Button>
+        <Button variant="outline" render={<Link to="/pigistes?nouveau=1" />}><Plus /> Pigiste</Button>
       </div>
     </>
   )

@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes, useParams, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { EmptyState } from '@/components/page'
 import { Layout, type SessionUser } from '@/components/layout'
 import { Dashboard } from '@/pages/dashboard'
 import { ClientDetail, ClientsList } from '@/pages/clients'
-import { ProjectDetail, ProjectForm, ProjectsList } from '@/pages/projects'
-import { CollaboratorDetail, CollaboratorForm, CollaboratorsList } from '@/pages/collaborators'
+import { ProjectDetail, ProjectsList } from '@/pages/projects'
+import { CollaboratorDetail, CollaboratorsList } from '@/pages/collaborators'
 import { DocumentsList } from '@/pages/documents-list'
 import { DocumentEditor } from '@/pages/document-editor'
 import { DocumentDetail } from '@/pages/document-detail'
@@ -91,16 +91,28 @@ export default function App() {
           <Route path="clients/nouveau" element={<Navigate to="/clients?nouveau=1" replace />} />
           <Route path="clients/:id" element={<ClientDetail />} />
           <Route path="projets" element={<ProjectsList />} />
-          <Route path="projets/nouveau" element={<ProjectForm />} />
+          <Route path="projets/nouveau" element={<OpenNew base="/projets" />} />
           <Route path="projets/:id" element={<ProjectDetail />} />
-          <Route path="projets/:id/modifier" element={<ProjectForm />} />
+          <Route path="projets/:id/modifier" element={<OpenEdit base="/projets" />} />
           <Route path="pigistes" element={<CollaboratorsList />} />
-          <Route path="pigistes/nouveau" element={<CollaboratorForm />} />
+          <Route path="pigistes/nouveau" element={<OpenNew base="/pigistes" />} />
           <Route path="pigistes/:id" element={<CollaboratorDetail />} />
-          <Route path="pigistes/:id/modifier" element={<CollaboratorForm />} />
+          <Route path="pigistes/:id/modifier" element={<OpenEdit base="/pigistes" />} />
           <Route path="*" element={<EmptyState>Page introuvable.</EmptyState>} />
         </Route>
       </Routes>
     </BrowserRouter>
   )
+}
+
+/** Anciennes adresses « /nouveau » et « /modifier » : ouvrent maintenant le panneau latéral. */
+function OpenNew({ base }: { base: string }) {
+  const [params] = useSearchParams()
+  params.set('nouveau', '1')
+  return <Navigate replace to={`${base}?${params}`} />
+}
+
+function OpenEdit({ base }: { base: string }) {
+  const { id } = useParams()
+  return <Navigate replace to={`${base}/${id}?modifier=1`} />
 }

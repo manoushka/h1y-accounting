@@ -1,14 +1,17 @@
-import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
-import { Plus } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input, Label, NativeSelect, Textarea } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/menu'
+import { Sheet } from '@/components/ui/sheet'
 import { EmptyState, ErrorText, Field, InfoRow, PageHeader, SearchBox, useDebounced } from '@/components/page'
 import { useApi } from '@/lib/api'
-import { confirmDelete, pick, useResourceForm } from '@/lib/form'
+import { confirmDelete, useSheetForm } from '@/lib/form'
+import { cn, formatPhone } from '@/lib/utils'
 import { collaboratorKind } from '@/lib/labels'
 
 export type Collaborator = {
@@ -28,6 +31,10 @@ export type Collaborator = {
 }
 
 export function CollaboratorsList() {
+  const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const creating = params.get('nouveau') === '1'
+  const setCreating = (v: boolean) => setParams(v ? { nouveau: '1' } : {}, { replace: true })
   const [q, setQ] = useState('')
   const dq = useDebounced(q)
   const { data, error, loading } = useApi<Collaborator[]>(`/collaborators?q=${encodeURIComponent(dq)}`)
@@ -38,7 +45,7 @@ export function CollaboratorsList() {
         title="Pigistes"
         description="Les collaborateurs qui facturent H1Y."
         actions={
-          <Button render={<Link to="/pigistes/nouveau" />}>
+          <Button onClick={() => setCreating(true)}>
             <Plus /> Nouveau pigiste
           </Button>
         }
@@ -51,18 +58,46 @@ export function CollaboratorsList() {
         <EmptyState>{dq ? 'Aucun pigiste ne correspond.' : 'Aucun pigiste pour le moment.'}</EmptyState>
       )}
       {data && data.length > 0 && (
-        <div className="divide-y rounded-xl border">
-          {data.map((c) => (
-            <Link key={c.id} to={`/pigistes/${c.id}`} className="flex items-center justify-between gap-4 px-4 py-3 hover:bg-muted/50">
-              <div className="min-w-0">
-                <div className="truncate font-medium">{c.name}</div>
-                <div className="truncate text-sm text-muted-foreground">{[c.specialty, c.email].filter(Boolean).join(' · ') || '—'}</div>
-              </div>
-              {!c.active && <Badge variant="muted">Inactif</Badge>}
-            </Link>
-          ))}
+        <div className="overflow-hidden rounded-xl border">
+          <table className="w-full text-sm">
+            <thead className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
+              <tr>
+                <th className="px-4 py-2.5 font-medium">Nom</th>
+                <th className="hidden px-4 py-2.5 font-medium md:table-cell">Courriel</th>
+                <th className="hidden px-4 py-2.5 font-medium lg:table-cell">Téléphone</th>
+                <th className="px-4 py-2.5 font-medium">Spécialité</th>
+                <th className="w-8" />
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {data.map((c) => (
+                <tr
+                  key={c.id}
+                  onClick={() => navigate(`/pigistes/${c.id}`)}
+                  className={cn('cursor-pointer hover:bg-muted/40', !c.active && 'text-muted-foreground')}
+                >
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <Link to={`/pigistes/${c.id}`} className="font-medium" onClick={(e) => e.stopPropagation()}>
+                        {c.name}
+                      </Link>
+                      {!c.active && <Badge variant="muted">Inactif</Badge>}
+                    </div>
+                    <div className="text-muted-foreground">{collaboratorKind[c.kind]}</div>
+                  </td>
+                  <td className="hidden px-4 py-3 md:table-cell">{c.email}</td>
+                  <td className="hidden px-4 py-3 whitespace-nowrap lg:table-cell">{formatPhone(c.phone)}</td>
+                  <td className="px-4 py-3">{c.specialty || <span className="text-muted-foreground">—</span>}</td>
+                  <td className="pr-3 text-muted-foreground">
+                    <ChevronRight className="size-4" />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
+      <CollaboratorSheet open={creating} onOpenChange={setCreating} onSaved={(id) => navigate(`/pigistes/${id}`)} />
     </>
   )
 }
@@ -70,8 +105,11 @@ export function CollaboratorsList() {
 export function CollaboratorDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { data: c, error } = useApi<Collaborator>(`/collaborators/${id}`)
+  const [params, setParams] = useSearchParams()
+  const { data: c, error, reload } = useApi<Collaborator>(`/collaborators/${id}`)
   const [delError, setDelError] = useState<string | null>(null)
+  const editing = params.get('modifier') === '1'
+  const setEditing = (v: boolean) => setParams(v ? { modifier: '1' } : {}, { replace: true })
 
   if (error) return <ErrorText>{error}</ErrorText>
   if (!c) return null
@@ -92,8 +130,15 @@ export function CollaboratorDetail() {
         description={[c.specialty, collaboratorKind[c.kind]].filter(Boolean).join(' · ')}
         actions={
           <>
-            <Button variant="outline" render={<Link to={`/pigistes/${id}/modifier`} />}>Modifier</Button>
-            <Button variant="ghost" className="text-destructive" onClick={remove}>Supprimer</Button>
+            <Button variant="outline" onClick={() => setEditing(true)}>Modifier</Button>
+            <Menu>
+              <MenuTrigger render={<Button variant="outline" />}>
+                Plus <ChevronDown />
+              </MenuTrigger>
+              <MenuContent align="end">
+                <MenuItem onClick={remove} className="text-destructive [&_svg]:text-destructive"><Trash2 /> Supprimer le pigiste</MenuItem>
+              </MenuContent>
+            </Menu>
           </>
         }
       />
@@ -128,9 +173,12 @@ export function CollaboratorDetail() {
           </CardContent>
         </Card>
       </div>
+      <CollaboratorSheet open={editing} onOpenChange={setEditing} collaborator={c} onSaved={() => reload()} />
     </>
   )
 }
+
+/* ---------- Panneau création / modification ---------- */
 
 const emptyCollaborator = {
   name: '',
@@ -147,24 +195,41 @@ const emptyCollaborator = {
   notes: '',
 }
 
-export function CollaboratorForm() {
-  const { id } = useParams()
-  const { data } = useApi<Collaborator>(id ? `/collaborators/${id}` : null)
-  const form = useResourceForm({ initial: emptyCollaborator, endpoint: '/collaborators', id, detailPath: (cid) => `/pigistes/${cid}` })
-  const { setValues } = form
-
-  useEffect(() => {
-    if (data) setValues(pick(emptyCollaborator, data))
-  }, [data, setValues])
-
-  if (id && !data) return null
+export function CollaboratorSheet({
+  open,
+  onOpenChange,
+  collaborator,
+  onSaved,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  collaborator?: Collaborator
+  onSaved: (id: number) => void
+}) {
+  const form = useSheetForm({
+    open,
+    initial: emptyCollaborator,
+    row: collaborator,
+    endpoint: '/collaborators',
+    onClose: () => onOpenChange(false),
+    onSaved,
+  })
 
   return (
-    <>
-      <PageHeader back={id ? `/pigistes/${id}` : '/pigistes'} title={id ? 'Modifier le pigiste' : 'Nouveau pigiste'} />
-      <form onSubmit={form.submit} className="flex max-w-2xl flex-col gap-5">
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={collaborator ? 'Modifier le pigiste' : 'Nouveau pigiste'}
+      footer={
+        <>
+          <Button type="submit" form="collaborator-form" disabled={form.saving}>{form.saving ? 'Enregistrement…' : 'Enregistrer'}</Button>
+          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Annuler</Button>
+        </>
+      }
+    >
+      <form id="collaborator-form" onSubmit={form.submit} className="flex flex-col gap-5">
         <Field label="Nom (personne ou entreprise) *">
-          <Input required autoFocus {...form.bind('name')} />
+          <Input required autoFocus={!collaborator} {...form.bind('name')} />
         </Field>
         <div className="grid gap-5 sm:grid-cols-2">
           <Field label="Type">
@@ -177,6 +242,10 @@ export function CollaboratorForm() {
           <Field label="Spécialité">
             <Input placeholder="Développement, motion, photo…" {...form.bind('specialty')} />
           </Field>
+        </div>
+
+        <h3 className="pt-2 text-sm font-semibold">Coordonnées</h3>
+        <div className="grid gap-5 sm:grid-cols-2">
           <Field label="Courriel">
             <Input type="email" {...form.bind('email')} />
           </Field>
@@ -192,7 +261,7 @@ export function CollaboratorForm() {
           </div>
         </div>
 
-        <h2 className="pt-2 text-lg font-semibold">Pour le T4A</h2>
+        <h3 className="pt-2 text-sm font-semibold">Pour le T4A</h3>
         <Field label="Adresse postale" hint="Nécessaire pour produire le feuillet T4A. Le NAS n'est jamais enregistré ici.">
           <Textarea rows={3} {...form.bind('postal_address')} />
         </Field>
@@ -211,11 +280,7 @@ export function CollaboratorForm() {
           <Textarea rows={3} {...form.bind('notes')} />
         </Field>
         <ErrorText>{form.error}</ErrorText>
-        <div className="flex gap-2">
-          <Button type="submit" disabled={form.saving}>{form.saving ? 'Enregistrement…' : 'Enregistrer'}</Button>
-          <Button type="button" variant="ghost" render={<Link to={id ? `/pigistes/${id}` : '/pigistes'} />}>Annuler</Button>
-        </div>
       </form>
-    </>
+    </Sheet>
   )
 }
