@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import type { AppEnv } from './types'
+import { generateRecurring } from './expenses'
 
 /* ------------------------------------------------------------------ */
 /* Finances : comptes associés, mouvements, rapports                  */
@@ -135,6 +136,7 @@ export const finances = new Hono<AppEnv>()
 finances.get('/partners', async (c) => {
   const r = range(c.req.query())
   const db = c.env.DB
+  await generateRecurring(db)
   const [enc, cst, users, movs, owed] = await Promise.all([
     encaissements(db, r),
     costs(db, r),
@@ -225,6 +227,7 @@ finances.delete('/movements/:id{[0-9]+}', async (c) => {
 finances.get('/reports/taxes', async (c) => {
   const r = range(c.req.query())
   const db = c.env.DB
+  await generateRecurring(db)
   const [collected, paid] = await Promise.all([
     db
       .prepare(
@@ -261,10 +264,12 @@ finances.get('/reports/taxes', async (c) => {
 /** Dépenses par catégorie et par mois (hors pigistes), immobilisations à part. */
 finances.get('/reports/expenses', async (c) => {
   const r = range(c.req.query())
+  await generateRecurring(c.env.DB)
   const { results } = await c.env.DB.prepare(
     `SELECT e.id, e.type, e.date, COALESCE(e.vendor, col.name, 'Kilométrage') AS label, e.description, e.vendor_invoice_no AS number,
        CASE WHEN e.type = 'pigiste' THEN 'Pigistes' ELSE COALESCE(cat.name, 'Sans catégorie') END AS category,
        e.subtotal_cents, e.gst_cents, e.qst_cents, e.tip_cents, e.total_cents, e.julien_pct, e.is_capital,
+       e.currency, e.fx_subtotal_cents + COALESCE(e.fx_gst_cents, 0) + COALESCE(e.fx_qst_cents, 0) + COALESCE(e.fx_tip_cents, 0) AS fx_total_cents, e.fx_rate, e.fx_source,
        CASE WHEN e.expense_report_id IS NULL THEN 'Compagnie' ELSE 'Note de frais ' || rep.number END AS paid_by, e.file_url
      FROM expenses e
      LEFT JOIN expense_categories cat ON cat.id = e.category_id

@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import type { AppEnv } from './types'
 import { isDriveError, trashOnDrive, uploadToDrive } from './drive'
+import { convert, convertPending, usdCadRate } from './fx'
 
 /* ------------------------------------------------------------------ */
 /* Dépenses de la compagnie, kilométrage et factures de pigistes      */
@@ -57,12 +58,45 @@ async function clean(db: D1Database, body: Body): Promise<{ data?: Record<string
     if (!(km > 0)) return { error: 'Nombre de km requis' }
     if (!(rate > 0)) return { error: 'Taux par km requis' }
     Object.assign(d, { km, km_rate_cents: rate, trip: text(body.trip), subtotal_cents: Math.round(km * rate) })
+  } else if (body.currency === 'USD') {
+    // Montants de la facture en USD, convertis en CAD (taux du relevé de carte ou de la Banque du Canada).
+    const fx = { sub: cents(body.fx_subtotal_cents), gst: cents(body.fx_gst_cents), qst: cents(body.fx_qst_cents), tip: cents(body.fx_tip_cents) }
+    if (Object.values(fx).some(Number.isNaN)) return { error: 'Montant USD invalide' }
+    const fxTotal = fx.sub + fx.gst + fx.qst + fx.tip
+    if (!(fxTotal > 0)) return { error: 'Montant USD requis' }
+    const card = cents(body.card_total_cents)
+    let rate: number | null
+    let source: string
+    if (card > 0) {
+      rate = card / fxTotal
+      source = 'releve'
+    } else {
+      rate = await usdCadRate(db, String(body.date))
+      source = 'banque_du_canada'
+      if (!rate) return { error: 'Taux de la Banque du Canada indisponible pour cette date : entre le montant débité sur la carte (CAD).' }
+    }
+    const c = convert(fx, rate)
+    // Avec le relevé, le total CAD doit tomber pile : l'écart d'arrondi va sur le montant avant taxes.
+    if (card > 0 && c.total_cents !== card) {
+      c.subtotal_cents += card - c.total_cents
+      c.total_cents = card
+    }
+    Object.assign(d, c, {
+      currency: 'USD',
+      fx_subtotal_cents: fx.sub,
+      fx_gst_cents: fx.gst,
+      fx_qst_cents: fx.qst,
+      fx_tip_cents: fx.tip,
+      fx_rate: rate,
+      fx_source: source,
+    })
   } else {
     for (const k of ['subtotal_cents', 'gst_cents', 'qst_cents', 'tip_cents'] as const) {
       const v = cents(body[k])
       if (Number.isNaN(v)) return { error: `Montant invalide : ${k}` }
       d[k] = v
     }
+    Object.assign(d, { currency: 'CAD', fx_subtotal_cents: null, fx_gst_cents: null, fx_qst_cents: null, fx_tip_cents: null, fx_rate: null, fx_source: null })
   }
 
   // Dépense d'une note de frais : payée de sa poche par l'associé de la note.
@@ -144,16 +178,21 @@ export async function generateRecurring(db: D1Database) {
         db
           .prepare(
             `INSERT INTO expenses (type, date, vendor, description, category_id, subtotal_cents, gst_cents, qst_cents, tip_cents, total_cents,
-               julien_pct, status, paid_on, recurring_from, project_id)
-             VALUES ('depense', ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'payee', ?1, ?11, ?12)`,
+               julien_pct, status, paid_on, recurring_from, project_id, currency, fx_subtotal_cents, fx_gst_cents, fx_qst_cents, fx_tip_cents)
+             VALUES ('depense', ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'payee', ?1, ?11, ?12, ?13, ?14, ?15, ?16, ?17)`,
           )
-          .bind(next, latest.vendor, latest.description, latest.category_id, latest.subtotal_cents, latest.gst_cents, latest.qst_cents,
-            latest.tip_cents, latest.total_cents, latest.julien_pct, t.id, latest.project_id),
+          // En USD : mêmes montants USD, convertis ensuite au taux du jour (convertPending).
+          .bind(next, latest.vendor, latest.description, latest.category_id,
+            latest.currency === 'USD' ? 0 : latest.subtotal_cents, latest.currency === 'USD' ? 0 : latest.gst_cents,
+            latest.currency === 'USD' ? 0 : latest.qst_cents, latest.currency === 'USD' ? 0 : latest.tip_cents,
+            latest.currency === 'USD' ? 0 : latest.total_cents, latest.julien_pct, t.id, latest.project_id,
+            latest.currency ?? 'CAD', latest.fx_subtotal_cents ?? null, latest.fx_gst_cents ?? null, latest.fx_qst_cents ?? null, latest.fx_tip_cents ?? null),
       )
       next = addPeriod(next, t.recurrence as 'mensuelle' | 'annuelle', anchor)
     }
   }
   if (stmts.length) await db.batch(stmts)
+  await convertPending(db)
 }
 
 /* ---------- Lecture ---------- */
@@ -194,6 +233,7 @@ expenses.get('/', async (c) => {
        AND (?5 IS NULL OR e.collaborator_id = ?5)
        AND (?6 IS NULL OR e.project_id = ?6)
        AND (?7 IS NULL OR e.vendor LIKE ?7 OR e.description LIKE ?7 OR col.name LIKE ?7)
+       AND (?8 IS NULL OR e.id = ?8 OR e.recurring_from = ?8)
      ORDER BY e.date DESC, e.id DESC`,
   )
     .bind(
@@ -204,6 +244,7 @@ expenses.get('/', async (c) => {
       q.collaborator_id ? Number(q.collaborator_id) : null,
       q.project_id ? Number(q.project_id) : null,
       q.q?.trim() ? `%${q.q.trim()}%` : null,
+      q.subscription_id ? Number(q.subscription_id) : null,
     )
     .all()
   return c.json(results)

@@ -59,6 +59,13 @@ export type Expense = {
   subscription_id: number | null
   file_name: string | null
   file_url: string | null
+  currency: 'CAD' | 'USD'
+  fx_subtotal_cents: number | null
+  fx_gst_cents: number | null
+  fx_qst_cents: number | null
+  fx_tip_cents: number | null
+  fx_rate: number | null
+  fx_source: 'banque_du_canada' | 'releve' | null
 }
 
 export type Category = { id: number; name: string; position: number; hidden: number; used: number }
@@ -173,6 +180,7 @@ export function ExpensesPage() {
       {tab === 'abonnements' ? (
         <Subscriptions
           rows={subs}
+          onChanged={() => reloadSubs()}
           onToggle={async (s) => {
             await api(`/expenses/${s.id}/recurrence`, { method: 'POST', body: { active: !s.recurrence_active } })
             reloadSubs()
@@ -228,6 +236,7 @@ export function ExpensesPage() {
                         <div className="flex items-center gap-1.5 font-medium">
                           {e.type === 'pigiste' ? e.collaborator_name : e.type === 'kilometrage' ? 'Kilométrage' : e.vendor}
                           {e.subscription_id && <Repeat className="size-3.5 text-muted-foreground" aria-label="Abonnement" />}
+                          {e.currency === 'USD' && <span className="rounded border px-1 text-[10px] font-normal text-muted-foreground">USD</span>}
                           {e.file_url && <Paperclip className="size-3.5 text-muted-foreground" aria-label="Pièce jointe" />}
                         </div>
                         <div className="text-muted-foreground">
@@ -273,7 +282,66 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: 'wa
   )
 }
 
-function Subscriptions({ rows, onToggle }: { rows?: Subscription[]; onToggle: (s: Subscription) => void }) {
+/* ---------- Plusieurs reçus d'un coup (abonnements) ---------- */
+
+const MONTHS_EN = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
+const MONTHS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
+
+/** Date (AAAA-MM-JJ) lue dans un nom de fichier : 2026-01-19, January 19, 2026, 19 janvier 2026, 19/01/2026. */
+export function dateFromFilename(name: string): string | null {
+  const n = name.toLowerCase().normalize('NFC')
+  const pad = (x: number) => String(x).padStart(2, '0')
+  let m = n.match(/(20\d{2})[-_.](\d{1,2})[-_.](\d{1,2})/)
+  if (m) return `${m[1]}-${pad(+m[2])}-${pad(+m[3])}`
+  for (const list of [MONTHS_EN, MONTHS_FR]) {
+    for (let i = 0; i < 12; i++) {
+      const mon = list[i]
+      m = n.match(new RegExp(`${mon}\\.?\\s+(\\d{1,2}),?\\s+(20\\d{2})`))
+      if (m) return `${m[2]}-${pad(i + 1)}-${pad(+m[1])}`
+      m = n.match(new RegExp(`(\\d{1,2})(?:er)?\\s+${mon}\\s+(20\\d{2})`))
+      if (m) return `${m[2]}-${pad(i + 1)}-${pad(+m[1])}`
+    }
+  }
+  m = n.match(/(\d{1,2})[/-](\d{1,2})[/-](20\d{2})/)
+  if (m) return `${m[3]}-${pad(+m[2])}-${pad(+m[1])}`
+  return null
+}
+
+function BulkAttach({ subscriptionId, onDone }: { subscriptionId: number; onDone: (msg: string) => void }) {
+  const [busy, setBusy] = useState(false)
+  const run = async (files: FileList | null) => {
+    if (!files?.length) return
+    setBusy(true)
+    const occ = await api<Expense[]>(`/expenses?subscription_id=${subscriptionId}`)
+    const done: string[] = []
+    const skipped: string[] = []
+    for (const file of Array.from(files)) {
+      const d = dateFromFilename(file.name)
+      const match = d && occ.filter((e) => e.date.slice(0, 7) === d.slice(0, 7)).sort((a, b) => Math.abs(+a.date.slice(8) - +d.slice(8)) - Math.abs(+b.date.slice(8) - +d.slice(8)))[0]
+      if (!match) {
+        skipped.push(file.name)
+        continue
+      }
+      try {
+        await uploadExpenseFile(match.id, file)
+        done.push(match.date)
+      } catch (err) {
+        skipped.push(`${file.name} (${(err as Error).message})`)
+      }
+    }
+    setBusy(false)
+    onDone(`${done.length} reçu${done.length > 1 ? 's' : ''} joint${done.length > 1 ? 's' : ''}.${skipped.length ? ` Pas de mois correspondant pour : ${skipped.join(', ')}.` : ''}`)
+  }
+  return (
+    <label className={cn('inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs hover:bg-muted/40', busy && 'pointer-events-none opacity-60')}>
+      <Paperclip className="size-3.5" /> {busy ? 'Envoi…' : 'Joindre des reçus'}
+      <input type="file" multiple accept="application/pdf,image/*" className="sr-only" onChange={(e) => { run(e.target.files); e.target.value = '' }} />
+    </label>
+  )
+}
+
+function Subscriptions({ rows, onToggle, onChanged }: { rows?: Subscription[]; onToggle: (s: Subscription) => void; onChanged: () => void }) {
+  const [msg, setMsg] = useState<string | null>(null)
   if (!rows) return null
   if (rows.length === 0)
     return <EmptyState>Aucun abonnement. Active « Récurrente » sur une dépense (ex. Figma, Notion) pour qu’elle revienne toute seule.</EmptyState>
@@ -307,13 +375,18 @@ function Subscriptions({ rows, onToggle }: { rows?: Subscription[]; onToggle: (s
                 <td className="px-4 py-3">{freqLabel[s.recurrence]}{!s.recurrence_active && ' · arrêté'}</td>
                 <td className="px-4 py-3 text-right tabular-nums">{formatMoney(s.last_total_cents)}</td>
                 <td className="px-4 py-3 text-right">
-                  <Button variant="outline" size="sm" onClick={() => onToggle(s)}>{s.recurrence_active ? 'Arrêter' : 'Reprendre'}</Button>
+                  <div className="flex items-center justify-end gap-2">
+                    <BulkAttach subscriptionId={s.id} onDone={(m) => { setMsg(`${s.vendor} : ${m}`); onChanged() }} />
+                    <Button variant="outline" size="sm" onClick={() => onToggle(s)}>{s.recurrence_active ? 'Arrêter' : 'Reprendre'}</Button>
+                  </div>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {msg && <p className="mt-3 text-sm text-muted-foreground">{msg}</p>}
+      <p className="mt-3 text-xs text-muted-foreground">« Joindre des reçus » : choisis plusieurs PDF d’un coup. Chacun va sur l’échéance du même mois, d’après la date dans le nom du fichier.</p>
     </>
   )
 }
@@ -346,6 +419,8 @@ type Form = {
   recurrence: '' | 'mensuelle' | 'annuelle'
   is_capital: boolean
   rebillable: boolean
+  currency: 'CAD' | 'USD'
+  card_total: string
 }
 
 const taxes = (subtotal: string) => {
@@ -361,10 +436,13 @@ function initialForm(type: ExpenseType, e?: Expense, preset?: Partial<Form>, kmR
       description: e.description ?? '',
       category_id: e.category_id ? String(e.category_id) : '',
       project_id: e.project_id ? String(e.project_id) : '',
-      subtotal: fromCents(e.subtotal_cents, true),
-      gst: fromCents(e.gst_cents, true),
-      qst: fromCents(e.qst_cents, true),
-      tip: fromCents(e.tip_cents, true),
+      // En USD, les champs montrent les montants de la facture d'origine.
+      subtotal: fromCents(e.currency === 'USD' ? e.fx_subtotal_cents : e.subtotal_cents, true),
+      gst: fromCents(e.currency === 'USD' ? e.fx_gst_cents : e.gst_cents, true),
+      qst: fromCents(e.currency === 'USD' ? e.fx_qst_cents : e.qst_cents, true),
+      tip: fromCents(e.currency === 'USD' ? e.fx_tip_cents : e.tip_cents, true),
+      currency: e.currency ?? 'CAD',
+      card_total: e.currency === 'USD' && e.fx_source === 'releve' ? fromCents(e.total_cents) : '',
       autoTax: false,
       km: e.km ? String(e.km).replace('.', ',') : '',
       km_rate: fromCents(e.km_rate_cents ?? 0, true),
@@ -404,6 +482,8 @@ function initialForm(type: ExpenseType, e?: Expense, preset?: Partial<Form>, kmR
     recurrence: '',
     is_capital: false,
     rebillable: false,
+    currency: 'CAD',
+    card_total: '',
     ...preset,
   }
 }
@@ -466,6 +546,7 @@ export function ExpenseSheet({
       ? Math.round(Number(f.km.replace(',', '.') || 0) * toCents(f.km_rate))
       : toCents(f.subtotal) + toCents(f.gst) + toCents(f.qst) + toCents(f.tip)
 
+  const usd = type === 'depense' && f.currency === 'USD'
   const linkedLine = lines?.find((l) => String(l.id) === f.line_id)
   const generated = !!expense?.recurring_from
 
@@ -480,10 +561,16 @@ export function ExpenseSheet({
       description: f.description,
       category_id: type === 'pigiste' ? null : f.category_id,
       project_id: f.project_id,
+      currency: type === 'depense' ? f.currency : 'CAD',
       subtotal_cents: toCents(f.subtotal),
       gst_cents: toCents(f.gst),
       qst_cents: toCents(f.qst),
       tip_cents: toCents(f.tip),
+      fx_subtotal_cents: toCents(f.subtotal),
+      fx_gst_cents: toCents(f.gst),
+      fx_qst_cents: toCents(f.qst),
+      fx_tip_cents: toCents(f.tip),
+      card_total_cents: f.currency === 'USD' && f.card_total ? toCents(f.card_total) : null,
       km: f.km.replace(',', '.'),
       km_rate_cents: toCents(f.km_rate),
       trip: f.trip,
@@ -627,8 +714,17 @@ export function ExpenseSheet({
           </div>
         ) : (
           <div className="flex flex-col gap-4 rounded-lg border p-4">
+            {type === 'depense' && (
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm text-muted-foreground">Devise de la facture</span>
+                <NativeSelect aria-label="Devise" value={f.currency} onChange={(e) => set('currency', e.target.value as Form['currency'])} className="h-8 w-28 text-xs md:text-xs">
+                  <option value="CAD">CAD</option>
+                  <option value="USD">USD</option>
+                </NativeSelect>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-4">
-              <Field label="Avant taxes *">
+              <Field label={usd ? 'Avant taxes (USD) *' : 'Avant taxes *'}>
                 <Input inputMode="decimal" required value={f.subtotal} onChange={(e) => setSubtotal(e.target.value)} placeholder="0,00" />
               </Field>
               <div className="flex items-end gap-2 pb-2">
@@ -647,12 +743,25 @@ export function ExpenseSheet({
                 </Field>
               )}
             </div>
-            <p className="text-xs text-muted-foreground">Facture en dollars US ou sans taxes (ex. Figma) : éteins le calcul et mets le montant payé en dollars canadiens.</p>
+            {usd ? (
+              <>
+                <Field label="Montant débité sur la carte (CAD)" hint="Facultatif : le montant exact du relevé. Sinon, conversion au taux de la Banque du Canada du jour de la facture.">
+                  <Input inputMode="decimal" value={f.card_total} onChange={(e) => set('card_total', e.target.value)} placeholder="Taux de la Banque du Canada" />
+                </Field>
+                {expense?.currency === 'USD' && expense.fx_rate && (
+                  <p className="text-xs text-muted-foreground">
+                    Taux appliqué : 1 USD = {expense.fx_rate.toLocaleString('fr-CA', { maximumFractionDigits: 4 })} CAD ({expense.fx_source === 'releve' ? 'relevé de carte' : 'Banque du Canada'}) → {formatMoney(expense.total_cents)}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="text-xs text-muted-foreground">Facture sans taxes : éteins le calcul. Facture en dollars US : choisis USD en haut.</p>
+            )}
           </div>
         )}
         <div className="flex items-baseline justify-between border-t pt-3">
-          <span className="text-sm text-muted-foreground">Total</span>
-          <span className="text-lg font-semibold tabular-nums">{formatMoney(total)}</span>
+          <span className="text-sm text-muted-foreground">{usd ? 'Total (USD)' : 'Total'}</span>
+          <span className="text-lg font-semibold tabular-nums">{usd ? `${(total / 100).toLocaleString('fr-CA', { minimumFractionDigits: 2 })} US$` : formatMoney(total)}</span>
         </div>
 
         {/* Projet */}
