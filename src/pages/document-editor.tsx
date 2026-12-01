@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { ArrowDown, ArrowUp, Heading, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input, NativeSelect, Textarea } from '@/components/ui/input'
@@ -90,6 +90,7 @@ function toSections(lines: DocLine[]): EditSection[] {
       })
     }
   }
+  for (const s of out) if (!s.lines.length) s.lines.push(blankItem())
   return out.length ? out : [blankSection()]
 }
 
@@ -204,8 +205,15 @@ export function DocumentEditor({ type }: { type: DocType }) {
         return { ...s, lines }
       }),
     )
+  // Une section garde toujours au moins une ligne (vierge si on supprime la dernière).
   const removeLine = (sk: string, lk: string) =>
-    setSections((ss) => ss.map((s) => (s.key !== sk ? s : { ...s, lines: s.lines.filter((l) => l.key !== lk) })))
+    setSections((ss) =>
+      ss.map((s) => {
+        if (s.key !== sk) return s
+        const lines = s.lines.filter((l) => l.key !== lk)
+        return { ...s, lines: lines.length ? lines : [blankItem()] }
+      }),
+    )
   const addLine = (sk: string) => setSections((ss) => ss.map((s) => (s.key !== sk ? s : { ...s, lines: [...s.lines, blankItem()] })))
   // Sections
   const updateSection = (sk: string, title: string) => setSections((ss) => ss.map((s) => (s.key === sk ? { ...s, title } : s)))
@@ -357,12 +365,11 @@ export function DocumentEditor({ type }: { type: DocType }) {
             <Card key={sec.key} className="gap-0 p-0">
               {/* Titre de section (facultatif) */}
               <div className="flex items-center gap-2 border-b bg-muted/40 px-4 py-3">
-                <Heading className="size-4 shrink-0 text-muted-foreground" />
                 <Input
                   aria-label="Titre de section"
                   value={sec.title}
                   onChange={(e) => updateSection(sec.key, e.target.value)}
-                  placeholder="Titre de section (facultatif) — ex. Conception"
+                  placeholder="Titre de section (facultatif)"
                   className="font-semibold"
                 />
                 <Actions onUp={() => moveSection(si, -1)} onDown={() => moveSection(si, 1)} onRemove={() => removeSection(sec.key)} label="la section" />
@@ -393,7 +400,7 @@ export function DocumentEditor({ type }: { type: DocType }) {
                         className="min-h-0 py-1.5 text-sm text-muted-foreground"
                       />
                     </div>
-                    <Input aria-label="Quantité" inputMode="decimal" maxLength={5} value={l.quantity} onChange={(e) => updateLine(sec.key, l.key, { quantity: e.target.value })} className="px-2 text-center" />
+                    <Input aria-label="Quantité" inputMode="decimal" maxLength={5} value={l.quantity} onChange={(e) => updateLine(sec.key, l.key, { quantity: e.target.value })} className="px-2" />
                     <NativeSelect aria-label="Unité" value={l.unit || 'forfait'} onChange={(e) => updateLine(sec.key, l.key, { unit: e.target.value })} className="px-2 pr-5">
                       {units.map((u) => (
                         <option key={u.value} value={u.value}>{u.label}</option>
@@ -408,7 +415,6 @@ export function DocumentEditor({ type }: { type: DocType }) {
                     </div>
                   </div>
                 ))}
-                {sec.lines.length === 0 && <div className="px-4 py-3 text-sm text-muted-foreground">Aucune ligne dans cette section.</div>}
               </div>
               <div className="border-t px-4 py-3">
                 <Button type="button" variant="outline" size="sm" onClick={() => addLine(sec.key)}>
@@ -419,7 +425,7 @@ export function DocumentEditor({ type }: { type: DocType }) {
           ))}
           <div>
             <Button type="button" variant="outline" onClick={() => setSections((ss) => [...ss, blankSection()])}>
-              <Heading /> Section
+              <Plus /> Section
             </Button>
           </div>
 
