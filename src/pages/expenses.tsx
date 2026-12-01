@@ -80,6 +80,7 @@ type Subscription = {
   last_total_cents: number
   last_date: string
   occurrences: number
+  receipts: number
 }
 
 const typeLabel: Record<ExpenseType, string> = { depense: 'Dépense', kilometrage: 'Kilométrage', pigiste: 'Facture de pigiste' }
@@ -181,6 +182,7 @@ export function ExpensesPage() {
         <Subscriptions
           rows={subs}
           onChanged={() => reloadSubs()}
+          onEdit={async (id) => setSheet({ type: 'depense', expense: await api<Expense>(`/expenses/${id}`) })}
           onToggle={async (s) => {
             await api(`/expenses/${s.id}/recurrence`, { method: 'POST', body: { active: !s.recurrence_active } })
             reloadSubs()
@@ -307,14 +309,22 @@ export function dateFromFilename(name: string): string | null {
   return null
 }
 
-function BulkAttach({ subscriptionId, onDone }: { subscriptionId: number; onDone: (msg: string) => void }) {
+function BulkAttach({ subscriptionId, onDone }: { subscriptionId: number; onDone: (msg: string, ok: boolean) => void }) {
   const [busy, setBusy] = useState(false)
   const run = async (files: FileList | null) => {
     if (!files?.length) return
     setBusy(true)
-    const occ = await api<Expense[]>(`/expenses?subscription_id=${subscriptionId}`)
+    let occ: Expense[]
+    try {
+      occ = await api<Expense[]>(`/expenses?subscription_id=${subscriptionId}`)
+    } catch (err) {
+      setBusy(false)
+      onDone(`Impossible de lire les échéances : ${(err as Error).message}`, false)
+      return
+    }
     const done: string[] = []
     const skipped: string[] = []
+    const failed: string[] = []
     for (const file of Array.from(files)) {
       // D'abord le n° de facture du fournisseur dans le nom du fichier, sinon la date.
       const byNumber = occ.find((e) => e.vendor_invoice_no && file.name.includes(e.vendor_invoice_no))
@@ -328,22 +338,29 @@ function BulkAttach({ subscriptionId, onDone }: { subscriptionId: number; onDone
         await uploadExpenseFile(match.id, file)
         done.push(match.date)
       } catch (err) {
-        skipped.push(`${file.name} (${(err as Error).message})`)
+        failed.push(`${file.name} : ${(err as Error).message}`)
       }
     }
     setBusy(false)
-    onDone(`${done.length} reçu${done.length > 1 ? 's' : ''} joint${done.length > 1 ? 's' : ''}.${skipped.length ? ` Pas de mois correspondant pour : ${skipped.join(', ')}.` : ''}`)
+    onDone(
+      [
+        `${done.length} reçu${done.length > 1 ? 's' : ''} joint${done.length > 1 ? 's' : ''} sur ${files.length}.`,
+        skipped.length ? `Aucune échéance trouvée pour : ${skipped.join(', ')}.` : '',
+        failed.length ? `Échec de l’envoi — ${failed.join(' · ')}` : '',
+      ].filter(Boolean).join(' '),
+      failed.length === 0 && skipped.length === 0,
+    )
   }
   return (
-    <label className={cn('inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs hover:bg-muted/40', busy && 'pointer-events-none opacity-60')}>
+    <label onClick={(e) => e.stopPropagation()} className={cn('inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs hover:bg-muted/40', busy && 'pointer-events-none opacity-60')}>
       <Paperclip className="size-3.5" /> {busy ? 'Envoi…' : 'Joindre des reçus'}
       <input type="file" multiple accept="application/pdf,image/*" className="sr-only" onChange={(e) => { run(e.target.files); e.target.value = '' }} />
     </label>
   )
 }
 
-function Subscriptions({ rows, onToggle, onChanged }: { rows?: Subscription[]; onToggle: (s: Subscription) => void; onChanged: () => void }) {
-  const [msg, setMsg] = useState<string | null>(null)
+function Subscriptions({ rows, onToggle, onChanged, onEdit }: { rows?: Subscription[]; onToggle: (s: Subscription) => void; onChanged: () => void; onEdit: (id: number) => void }) {
+  const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null)
   if (!rows) return null
   if (rows.length === 0)
     return <EmptyState>Aucun abonnement. Active « Récurrente » sur une dépense (ex. Figma, Notion) pour qu’elle revienne toute seule.</EmptyState>
@@ -363,12 +380,13 @@ function Subscriptions({ rows, onToggle, onChanged }: { rows?: Subscription[]; o
               <th className="hidden px-4 py-2.5 font-medium md:table-cell">Catégorie</th>
               <th className="px-4 py-2.5 font-medium">Fréquence</th>
               <th className="px-4 py-2.5 text-right font-medium">Dernier montant</th>
+              <th className="hidden px-4 py-2.5 font-medium sm:table-cell">Reçus</th>
               <th className="px-4 py-2.5" />
             </tr>
           </thead>
           <tbody className="divide-y">
             {rows.map((s) => (
-              <tr key={s.id} className={cn(!s.recurrence_active && 'text-muted-foreground')}>
+              <tr key={s.id} onClick={() => onEdit(s.id)} className={cn('cursor-pointer hover:bg-muted/40', !s.recurrence_active && 'text-muted-foreground')}>
                 <td className="px-4 py-3">
                   <div className="font-medium">{s.vendor}</div>
                   <div className="text-muted-foreground">Dernière le {formatDate(s.last_date, 'short')} · {s.occurrences} fois</div>
@@ -376,10 +394,11 @@ function Subscriptions({ rows, onToggle, onChanged }: { rows?: Subscription[]; o
                 <td className="hidden px-4 py-3 md:table-cell">{s.category_name ?? '—'}</td>
                 <td className="px-4 py-3">{freqLabel[s.recurrence]}{!s.recurrence_active && ' · arrêté'}</td>
                 <td className="px-4 py-3 text-right tabular-nums">{formatMoney(s.last_total_cents)}</td>
+                <td className={cn('hidden px-4 py-3 tabular-nums sm:table-cell', s.receipts < s.occurrences && 'text-amber-700')}>{s.receipts} / {s.occurrences}</td>
                 <td className="px-4 py-3 text-right">
                   <div className="flex items-center justify-end gap-2">
-                    <BulkAttach subscriptionId={s.id} onDone={(m) => { setMsg(`${s.vendor} : ${m}`); onChanged() }} />
-                    <Button variant="outline" size="sm" onClick={() => onToggle(s)}>{s.recurrence_active ? 'Arrêter' : 'Reprendre'}</Button>
+                    <BulkAttach subscriptionId={s.id} onDone={(m, ok) => { setMsg({ text: `${s.vendor} : ${m}`, ok }); onChanged() }} />
+                    <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); onToggle(s) }}>{s.recurrence_active ? 'Arrêter' : 'Reprendre'}</Button>
                   </div>
                 </td>
               </tr>
@@ -387,7 +406,7 @@ function Subscriptions({ rows, onToggle, onChanged }: { rows?: Subscription[]; o
           </tbody>
         </table>
       </div>
-      {msg && <p className="mt-3 text-sm text-muted-foreground">{msg}</p>}
+      {msg && <p className={cn('mt-3 rounded-lg border p-3 text-sm', msg.ok ? 'text-emerald-700' : 'border-destructive/30 text-destructive')}>{msg.text}</p>}
       <p className="mt-3 text-xs text-muted-foreground">« Joindre des reçus » : choisis plusieurs PDF d’un coup. Chacun va sur la bonne échéance, d’après le n° de facture ou la date dans le nom du fichier.</p>
     </>
   )

@@ -266,7 +266,8 @@ expenses.get('/subscriptions', async (c) => {
     `SELECT t.id, t.vendor, t.description, t.recurrence, t.recurrence_active, cat.name AS category_name,
        (SELECT total_cents FROM expenses x WHERE x.id = t.id OR x.recurring_from = t.id ORDER BY date DESC, id DESC LIMIT 1) AS last_total_cents,
        (SELECT max(date) FROM expenses x WHERE x.id = t.id OR x.recurring_from = t.id) AS last_date,
-       (SELECT count(*) FROM expenses x WHERE x.id = t.id OR x.recurring_from = t.id) AS occurrences
+       (SELECT count(*) FROM expenses x WHERE x.id = t.id OR x.recurring_from = t.id) AS occurrences,
+       (SELECT count(*) FROM expenses x WHERE (x.id = t.id OR x.recurring_from = t.id) AND x.file_url IS NOT NULL) AS receipts
      FROM expenses t LEFT JOIN expense_categories cat ON cat.id = t.category_id
      WHERE t.recurrence IS NOT NULL
      ORDER BY t.recurrence_active DESC, t.vendor COLLATE NOCASE`,
