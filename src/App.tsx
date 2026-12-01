@@ -10,6 +10,7 @@ import { ProjectDetail, ProjectsList } from '@/pages/projects'
 import { CollaboratorDetail, CollaboratorsList } from '@/pages/collaborators'
 import { ExpensesPage } from '@/pages/expenses'
 import { ExpenseReportDetail, ExpenseReportPrint, ExpenseReportsList } from '@/pages/expense-reports'
+import { PartnersPage, ReportsPage } from '@/pages/finances'
 import { DocumentsList } from '@/pages/documents-list'
 import { DocumentEditor } from '@/pages/document-editor'
 import { DocumentDetail } from '@/pages/document-detail'
@@ -103,6 +104,8 @@ export default function App() {
           <Route path="projets/:id/modifier" element={<OpenEdit base="/projets" />} />
           <Route path="depenses" element={<ExpensesPage />} />
           <Route path="notes-de-frais" element={<ExpenseReportsList />} />
+          <Route path="comptes-associes" element={<PartnersPage />} />
+          <Route path="rapports" element={<ReportsPage />} />
           <Route path="notes-de-frais/:id" element={<ExpenseReportDetail />} />
           <Route path="pigistes" element={<CollaboratorsList />} />
           <Route path="pigistes/nouveau" element={<OpenNew base="/pigistes" />} />

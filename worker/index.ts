@@ -6,6 +6,7 @@ import { settings } from './settings'
 import { expenseCategories, expenses } from './expenses'
 import { drive } from './drive'
 import { expenseReports } from './expense-reports'
+import { finances } from './finances'
 import type { AppEnv } from './types'
 
 const app = new Hono<AppEnv>().basePath('/api')
@@ -45,6 +46,7 @@ app.route('/expenses', expenses)
 app.route('/expense-categories', expenseCategories)
 app.route('/drive', drive)
 app.route('/expense-reports', expenseReports)
+app.route('/finances', finances)
 
 app.get('/health', async (c) => {
   const { results } = await c.env.DB.prepare(

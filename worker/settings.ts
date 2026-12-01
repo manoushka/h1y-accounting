@@ -4,7 +4,7 @@ import type { AppEnv } from './types'
 export const SETTING_KEYS = [
   'studio_name', 'address_line1', 'address_line2', 'city', 'province', 'postal_code', 'country',
   'neq', 'phone', 'email', 'website', 'gst_number', 'qst_number',
-  'payment_terms_days', 'quote_validity_days', 'invoice_notes', 'quote_notes', 'quote_terms', 'invoice_terms', 'km_rate_cents',
+  'payment_terms_days', 'quote_validity_days', 'invoice_notes', 'quote_notes', 'quote_terms', 'invoice_terms', 'km_rate_cents', 'tax_filing_frequency',
 ] as const
 
 export type Settings = Partial<Record<(typeof SETTING_KEYS)[number], string | null>>

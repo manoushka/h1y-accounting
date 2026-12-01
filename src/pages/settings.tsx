@@ -105,6 +105,17 @@ export function SettingsPage() {
           <ExpenseSettings kmRate={kmRate} onKmRate={(r) => { setSaved(false); setKmRate(r) }} />
         </Card>
 
+        <Card className="gap-5">
+          <h2 className="font-semibold">Taxes : déclarations</h2>
+          <Field label="Fréquence de déclaration TPS/TVQ" hint="Découpage proposé par défaut dans Rapports → TPS / TVQ.">
+            <NativeSelect className="w-56" {...bind('tax_filing_frequency')}>
+              <option value="annuelle">Annuelle</option>
+              <option value="trimestrielle">Trimestrielle</option>
+              <option value="mensuelle">Mensuelle</option>
+            </NativeSelect>
+          </Field>
+        </Card>
+
         <Card className="gap-5" id="drive">
           <h2 className="font-semibold">Google Drive</h2>
           <DriveSettings />

@@ -55,8 +55,8 @@ const sections: NavSection[] = [
   {
     title: 'Finances',
     items: [
-      { label: 'Comptes associés', icon: Wallet },
-      { label: 'Rapports', icon: BarChart3 },
+      { to: '/comptes-associes', label: 'Comptes associés', icon: Wallet },
+      { to: '/rapports', label: 'Rapports', icon: BarChart3 },
     ],
   },
 ]
