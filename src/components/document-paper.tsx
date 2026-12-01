@@ -45,113 +45,109 @@ export function DocumentPaper(p: PaperProps) {
   const isInvoice = p.type === 'facture'
   const legal = [seller.neq && `NEQ ${seller.neq}`, seller.gst_number && `TPS ${seller.gst_number}`, seller.qst_number && `TVQ ${seller.qst_number}`].filter(Boolean)
 
+  const lines = (party: Party) => partyLines(party).join('\n')
+
   return (
     <article className={cn('doc', p.className)}>
       <div className="doc-page">
-        {/* En-tête */}
-        <header className="doc-grid">
-          <h1 className="doc-title">
-            <span className="doc-gray">{docLabel[p.type]}</span>
-            <span className="doc-title-num">{p.number ?? 'Brouillon'}</span>
+        {/* En-tête : titre (col. 1) · De + Date (col. Qté) · À (col. Prix unitaire) */}
+        <header className="doc-head">
+          <h1 className="doc-title doc-c1">
+            <span className="doc-title-t is-type">{docLabel[p.type]}</span>
+            <span className="doc-title-t">{p.number ?? 'Brouillon'}</span>
           </h1>
-          <div className="doc-from">
-            <div><span className="doc-label">De</span>{seller.name}</div>
-            <div className="doc-party-addr">{partyLines(seller).map((l) => <div key={l}>{l}</div>)}</div>
+          <div className="doc-head-col doc-c2">
+            <div className="doc-party">
+              <div className="doc-labeled"><span className="doc-label">De</span><span className="doc-t">{seller.name}</span></div>
+              <div className="doc-t doc-pre">{lines(seller)}</div>
+            </div>
+            <div className="doc-labeled"><span className="doc-label">Date</span><span className="doc-t">{p.issueDate?.slice(0, 10) || '—'}</span></div>
           </div>
-          <div className="doc-to">
-            <div><span className="doc-label">À</span>{bill.company}</div>
-            <div className="doc-party-addr">{partyLines(bill).map((l) => <div key={l}>{l}</div>)}</div>
-          </div>
-          <div className="doc-date">
-            <span className="doc-label">Date</span>
-            {formatDate(p.issueDate) || '—'}
+          <div className="doc-party doc-c2">
+            <div className="doc-labeled"><span className="doc-label">À</span><span className="doc-t">{bill.company}</span></div>
+            <div className="doc-t doc-pre">{lines(bill)}</div>
           </div>
         </header>
 
-        {/* Lignes */}
-        <section className="doc-lines">
-          {groups.length === 0 && <div className="doc-gray" style={{ padding: '2rem 0', textAlign: 'center' }}>Aucune ligne</div>}
-          {groups.map((g, gi) => (
-            <div key={gi} className="doc-group">
-              <div className="doc-grid doc-section">
-                <div className="doc-section-title">{g.title || ''}</div>
-                <div className="doc-qty doc-label">Qté</div>
-                <div className="doc-price doc-label">Prix unitaire</div>
-                <div className="doc-amount doc-label">Montant</div>
-              </div>
-              {g.items.map((l, i) => (
-                <div key={i} className="doc-grid doc-row">
-                  <div className="doc-desc">
-                    <div>{l.description}</div>
-                    {l.details && <div className="doc-details">{l.details}</div>}
-                  </div>
-                  <div className="doc-qty">
-                    {formatQty(l.quantity)}
-                    {unitOnDocument(l.unit) ? ` ${unitOnDocument(l.unit)}` : ''}
-                  </div>
-                  <div className="doc-price">{formatAmount(l.unit_price_cents)}</div>
-                  <div className="doc-amount">{formatAmount(Math.round(l.quantity * l.unit_price_cents))}</div>
+        <div className="doc-content">
+          <div className="doc-lines">
+            {groups.length === 0 && <div className="doc-t doc-gray">Aucune ligne</div>}
+            {groups.map((g, gi) => (
+              <section key={gi} className="doc-section">
+                <div className="doc-row-flex doc-section-head">
+                  <div className="doc-c1 doc-section-t">{g.title || ''}</div>
+                  <div className="doc-c2 doc-label">Qté</div>
+                  <div className="doc-c3"><span className="doc-label">Prix unitaire</span></div>
+                  <div className="doc-c4"><span className="doc-label">Montant</span></div>
                 </div>
-              ))}
-            </div>
-          ))}
-        </section>
+                {g.items.map((l, i) => (
+                  <div key={i} className="doc-row-flex doc-line">
+                    <div className="doc-c1 doc-desc">
+                      <div className="doc-t">{l.description}</div>
+                      {l.details && <div className="doc-t doc-gray doc-pre">{l.details}</div>}
+                    </div>
+                    <div className="doc-c2 doc-t">
+                      {formatQty(l.quantity)}
+                      {unitOnDocument(l.unit) ? ` ${unitOnDocument(l.unit)}` : ''}
+                    </div>
+                    <div className="doc-c3"><span className="doc-t doc-nowrap">{formatAmount(l.unit_price_cents)}</span></div>
+                    <div className="doc-c4"><span className="doc-t doc-nowrap">{formatAmount(Math.round(l.quantity * l.unit_price_cents))}</span></div>
+                  </div>
+                ))}
+              </section>
+            ))}
 
-        {/* Totaux */}
-        <section className="doc-grid doc-totals">
-          <div className="doc-totals-box">
-            <div className="doc-totals-info">
-              <div className="doc-line"><span>Sous-total</span><span>{formatAmount(p.subtotal)}</span></div>
-              {p.taxable ? (
-                <>
-                  <div className="doc-line"><span>TPS (5 %)</span><span>{formatAmount(p.gst)}</span></div>
-                  <div className="doc-line"><span>TVQ (9,975 %)</span><span>{formatAmount(p.qst)}</span></div>
-                </>
-              ) : (
-                <div className="doc-line doc-gray"><span>Taxes</span><span>Non applicables</span></div>
-              )}
-            </div>
-            <div className="doc-total"><span>Total</span><span>{formatAmount(p.total)}</span></div>
-            {((isInvoice && paid > 0) || (!isInvoice && p.depositPct) || p.acceptedAt) && (
-              <div className="doc-totals-after">
-                {isInvoice && paid > 0 && (
+            {/* Totaux (colonnes 5 à 8) */}
+            <div className="doc-totals">
+              <div className="doc-totals-info">
+                <div className="doc-pair doc-t"><span>Sous-total</span><span>{formatAmount(p.subtotal)}</span></div>
+                {p.taxable ? (
                   <>
-                    {p.payments?.map((pay) => (
-                      <div key={pay.id} className="doc-line doc-gray">
-                        <span>Paiement du {formatDate(pay.paid_on)}</span>
-                        <span>−{formatAmount(pay.amount_cents)}</span>
-                      </div>
-                    ))}
-                    <div className="doc-line" style={{ fontWeight: 600 }}><span>Solde dû</span><span>{formatAmount(p.total - paid)}</span></div>
+                    <div className="doc-pair doc-t"><span>TPS (5 %)</span><span>{formatAmount(p.gst)}</span></div>
+                    <div className="doc-pair doc-t"><span>TVQ (9,975 %)</span><span>{formatAmount(p.qst)}</span></div>
                   </>
+                ) : (
+                  <div className="doc-pair doc-t doc-gray"><span>Taxes</span><span>Non applicables</span></div>
                 )}
-                {!isInvoice && p.depositPct ? (
-                  <div className="doc-gray">Acompte de {p.depositPct} % à l’acceptation : {formatAmount(Math.round((p.total * p.depositPct) / 100))} (taxes incluses)</div>
-                ) : null}
-                {p.acceptedAt && <div>Accepté par {p.acceptedName} le {formatDate(p.acceptedAt)}.</div>}
               </div>
-            )}
+              <div className="doc-total doc-pair doc-total-t"><span>Total</span><span>{formatAmount(p.total)}</span></div>
+              {isInvoice && paid > 0 && (
+                <div className="doc-totals-info" style={{ borderTop: 0, paddingTop: 0 }}>
+                  {p.payments?.map((pay) => (
+                    <div key={pay.id} className="doc-pair doc-t doc-gray">
+                      <span>Paiement du {formatDate(pay.paid_on)}</span>
+                      <span>−{formatAmount(pay.amount_cents)}</span>
+                    </div>
+                  ))}
+                  <div className="doc-pair doc-t" style={{ fontWeight: 600 }}><span>Solde dû</span><span>{formatAmount(p.total - paid)}</span></div>
+                </div>
+              )}
+              {!isInvoice && p.depositPct ? (
+                <div className="doc-t doc-gray">Acompte de {p.depositPct} % à l’acceptation : {formatAmount(Math.round((p.total * p.depositPct) / 100))} (taxes incluses)</div>
+              ) : null}
+              {p.acceptedAt && <div className="doc-t">Accepté par {p.acceptedName} le {formatDate(p.acceptedAt)}.</div>}
+            </div>
           </div>
-        </section>
 
-        {/* Pied de page : un seul gris */}
-        {(p.notes || p.terms || (p.legalFooter && legal.length > 0)) && (
-          <footer className="doc-footer">
-            {p.notes && (
-              <div>
-                <strong>Notes</strong>
-                <span style={{ whiteSpace: 'pre-line' }}>{p.notes}</span>
-              </div>
-            )}
-            {p.terms && (
-              <div>
-                <strong>{isInvoice ? 'Conditions' : 'Conditions de la proposition'}</strong>
-                <div style={{ whiteSpace: 'pre-line' }}>{p.terms}</div>
-              </div>
-            )}
-            {p.legalFooter && legal.length > 0 && <div>{legal.join(' · ')}</div>}
-          </footer>
-        )}
+          {/* Pied de page : un seul gris */}
+          {(p.notes || p.terms || (p.legalFooter && legal.length > 0)) && (
+            <footer className="doc-footer">
+              {p.notes && (
+                <div className="doc-foot-block">
+                  <div className="doc-foot-t is-title">Notes</div>
+                  <div className="doc-foot-t">{p.notes}</div>
+                </div>
+              )}
+              {p.terms && (
+                <div className="doc-foot-block">
+                  <div className="doc-foot-t is-title">{isInvoice ? 'Conditions' : 'Conditions de la proposition'}</div>
+                  <div className="doc-foot-t">{p.terms}</div>
+                </div>
+              )}
+              {p.legalFooter && legal.length > 0 && <div className="doc-foot-t">{legal.join(' · ')}</div>}
+            </footer>
+          )}
+        </div>
       </div>
     </article>
   )

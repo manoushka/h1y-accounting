@@ -142,15 +142,17 @@ export function formatQty(q: number) {
   return Number.isInteger(q) ? String(q) : q.toLocaleString('fr-CA', { maximumFractionDigits: 2 })
 }
 
-/** Montant sans décimales inutiles : « 1 350 $ » ou « 1 350,50 $ ». */
+/**
+ * Montant sur les documents, selon la maquette : décimales seulement si nécessaires,
+ * et séparateur de milliers à partir de 5 chiffres (« 1350 $ », « 18 000 $ », « 1609,65 $ »).
+ */
 export function formatAmount(cents: number) {
-  const whole = cents % 100 === 0
-  return new Intl.NumberFormat('fr-CA', {
-    style: 'currency',
-    currency: 'CAD',
-    minimumFractionDigits: whole ? 0 : 2,
-    maximumFractionDigits: 2,
-  }).format(cents / 100)
+  const neg = cents < 0
+  const abs = Math.abs(cents)
+  const whole = Math.floor(abs / 100)
+  const dec = abs % 100
+  const int = whole >= 10000 ? String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f') : String(whole)
+  return `${neg ? '−' : ''}${int}${dec ? ',' + String(dec).padStart(2, '0') : ''}\u00a0$`
 }
 
 export function partyLines(p: Party | null | undefined) {

@@ -1,130 +1,158 @@
 /*
- * Mise en page des devis et factures — miroir du gabarit Figma « Templates » (Documents H1Y).
- * Page de 1190 px, marges de 40 px, colonnes 536 / 246 / 104 / 104, gouttières de 40 px.
- * --u = 1 px de la maquette, mis à l'échelle de la largeur réelle du document.
+ * Devis / factures — copie exacte du gabarit Figma « Templates » (collection « Documents H1Y »).
+ * Toutes les valeurs sont en px de la maquette (page de 1190 px) via --u, mises à l'échelle
+ * de la largeur réelle. Comme dans Figma, chaque texte est rogné à la hauteur des capitales
+ * (text-box: trim-both cap alphabetic) : les écarts ci-dessous sont donc les écarts exacts.
  */
 .doc {
   container: doc / inline-size;
   background: #fff;
-  color: #000;
   font-family: 'Inter Variable', Inter, ui-sans-serif, system-ui, sans-serif;
-  --gray: #888;        /* color/gris : libellés, détails, pied de page */
-  --gray-title: #aaa;  /* color/gris-titre : « Devis » / « Facture » */
-  --rule-light: #ddd;  /* color/filet-clair */
+  font-optical-sizing: auto;
+  --ink: #000;        /* color/encre */
+  --gray: #888;       /* color/gris */
+  --gray-title: #aaa; /* color/gris-titre */
+  --rule-light: #ddd; /* color/filet-clair */
 }
 .doc-page {
   --u: calc(100cqw / 1190);
-  padding: max(20px, calc(var(--u) * 40));
-  font-size: max(12px, calc(var(--u) * 20));   /* type/texte — Document/Texte */
+  color: var(--ink);
+  padding: calc(var(--u) * 40);                       /* espace/marge */
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 240);                          /* espace/en-tete */
+}
+.doc-page p, .doc-page span, .doc-page div { margin: 0; }
+
+/* Styles de texte (Document/…) */
+.doc-t, .doc-title-t, .doc-section-t, .doc-label, .doc-foot-t, .doc-total-t {
+  text-box: trim-both cap alphabetic;
+}
+.doc-t {             /* Document/Texte : Regular 20 / 130 % / -0,5 % */
+  font-size: calc(var(--u) * 20);
   line-height: 1.3;
   letter-spacing: -0.005em;
+  font-weight: 400;
 }
-.doc-grid {
-  display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  column-gap: max(10px, calc(var(--u) * 40));
-}
-.doc-label {
-  display: inline-block;
-  min-width: max(28px, calc(var(--u) * 40));
-  font-size: max(9px, calc(var(--u) * 12));    /* type/libelle — Document/Libellé */
-  color: var(--gray);
-  vertical-align: top;
-  line-height: 1.9;
+.doc-label {         /* Document/Libellé : Regular 12 / 120 % / -3 % */
+  font-size: calc(var(--u) * 12);
+  line-height: 1.2;
   letter-spacing: -0.03em;
+  font-weight: 400;
+  color: var(--gray);
 }
-.doc-gray { color: var(--gray); }
-
-/* En-tête */
-.doc-title {
-  grid-column: 1 / 5;
-  font-size: max(30px, calc(var(--u) * 80));   /* type/titre — Document/Titre */
+.doc-title-t {       /* Document/Titre : Semi Bold 80 / 95 % / -4 % */
+  font-size: calc(var(--u) * 80);
   line-height: 0.95;
-  font-weight: 600;
   letter-spacing: -0.04em;
+  font-weight: 600;
   white-space: nowrap;
 }
-.doc-title .doc-gray { color: var(--gray-title); }
-.doc-title-num { display: block; margin-top: max(6px, calc(var(--u) * 20)); }
-.doc-from { grid-column: 5 / 7; }
-.doc-to { grid-column: 7 / 9; }
-.doc-party-addr { margin-top: max(2px, calc(var(--u) * 6)); }
-.doc-date { grid-column: 5 / 9; margin-top: max(14px, calc(var(--u) * 50)); white-space: nowrap; }
-
-/* Sections et lignes */
-.doc-lines { margin-top: max(40px, calc(var(--u) * 240)); }   /* espace/en-tete */
-.doc-group + .doc-group { margin-top: max(24px, calc(var(--u) * 60)); }  /* espace/section */
-.doc-section { align-items: end; break-after: avoid; }
-.doc-section-title {
-  grid-column: 1 / 5;
-  font-size: max(22px, calc(var(--u) * 50));   /* type/section — Document/Section */
+.doc-section-t {     /* Document/Section : Semi Bold 50 / 100 % / -3 % */
+  font-size: calc(var(--u) * 50);
   line-height: 1;
-  font-weight: 600;
   letter-spacing: -0.03em;
+  font-weight: 600;
 }
-/* Chaque ligne : filet noir de 2 px au-dessus, 30 px d'air, 30 px entre les lignes */
-.doc-row {
-  margin-top: max(10px, calc(var(--u) * 30));
-  padding-top: max(10px, calc(var(--u) * 30));
-  border-top: 2px solid #000;
+.doc-foot-t {        /* Document/Pied de page : Regular 20 / 135 % / -3 % */
+  font-size: calc(var(--u) * 20);
+  line-height: 1.35;
+  letter-spacing: -0.03em;
+  font-weight: 400;
+  color: var(--gray);
+  white-space: pre-line;
+}
+.doc-foot-t.is-title { font-weight: 700; }  /* … — intertitre : Bold */
+.doc-gray { color: var(--gray); }
+.doc-pre { white-space: pre-line; }
+.doc-num { font-variant-numeric: tabular-nums; }
+
+/* Colonnes : 536 / 246 / 104 / 104, gouttières de 40 */
+.doc-c1 { width: calc(var(--u) * 536); flex: none; }
+.doc-c2 { width: calc(var(--u) * 246); flex: none; }
+.doc-c3 { width: calc(var(--u) * 104); flex: none; display: flex; }
+.doc-c4 { width: calc(var(--u) * 104); flex: none; display: flex; justify-content: flex-end; text-align: right; }
+.doc-row-flex { display: flex; gap: calc(var(--u) * 40); }  /* espace/gouttiere */
+
+/* En-tête */
+.doc-head { display: flex; gap: calc(var(--u) * 40); align-items: flex-start; }
+.doc-title { display: flex; flex-direction: column; gap: calc(var(--u) * 20); }
+.doc-title .is-type { color: var(--gray-title); }
+.doc-head-col { display: flex; flex-direction: column; gap: calc(var(--u) * 57); }
+.doc-party { display: flex; flex-direction: column; gap: calc(var(--u) * 10); }
+.doc-labeled { display: flex; align-items: flex-start; }
+.doc-labeled > .doc-label { width: calc(var(--u) * 40); flex: none; }
+.doc-labeled > .doc-t { flex: 1; min-width: 0; }
+
+/* Contenu */
+.doc-content { display: flex; flex-direction: column; gap: calc(var(--u) * 120); }   /* espace/pied */
+.doc-lines { display: flex; flex-direction: column; gap: calc(var(--u) * 60); align-items: flex-end; } /* espace/section */
+.doc-section { display: flex; flex-direction: column; gap: calc(var(--u) * 30); width: 100%; }          /* espace/ligne */
+.doc-section-head { align-items: flex-end; break-after: avoid; }
+.doc-line {
+  align-items: flex-start;
+  padding-top: calc(var(--u) * 30);
+  border-top: 2px solid var(--ink);
   break-inside: avoid;
 }
-.doc-desc { grid-column: 1 / 5; }
-.doc-qty { grid-column: 5 / 7; white-space: nowrap; }
-.doc-price { grid-column: 7 / 8; white-space: nowrap; }
-.doc-amount { grid-column: 8 / 9; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.doc-details { margin-top: max(4px, calc(var(--u) * 12)); color: var(--gray); white-space: pre-line; }
+.doc-desc { display: flex; flex-direction: column; gap: calc(var(--u) * 18); }
+.doc-nowrap { white-space: nowrap; }
 
-/* Totaux : colonnes 5 à 8 — filet au-dessus du sous-total, puis au-dessus du total */
-.doc-totals { margin-top: max(24px, calc(var(--u) * 60)); break-inside: avoid; }
-.doc-totals-box { grid-column: 5 / 9; display: flex; flex-direction: column; gap: max(12px, calc(var(--u) * 24)); }
+/* Totaux : 534 px, filet au-dessus du sous-total puis du total */
+.doc-totals { width: calc(var(--u) * 534); display: flex; flex-direction: column; gap: calc(var(--u) * 22.5); break-inside: avoid; }
 .doc-totals-info {
   display: flex;
   flex-direction: column;
-  gap: max(4px, calc(var(--u) * 6));
-  padding-top: max(10px, calc(var(--u) * 24));
-  border-top: 2px solid #000;
+  gap: calc(var(--u) * 12);
+  padding-top: calc(var(--u) * 24);
+  border-top: 2px solid var(--ink);
 }
-.doc-totals-box .doc-line { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
-.doc-total {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  padding-top: max(10px, calc(var(--u) * 24));
-  border-top: 2px solid #000;
-  font-size: max(22px, calc(var(--u) * 50));
-  font-weight: 600;
-  letter-spacing: -0.03em;
+.doc-pair { display: flex; justify-content: space-between; gap: calc(var(--u) * 20); white-space: nowrap; }
+/* Le rognage s'applique aux blocs : on le pose sur chaque élément d'une rangée flex */
+.doc-pair > span, .doc-c3 > span, .doc-c4 > span { text-box: trim-both cap alphabetic; }
+.doc-total { padding-top: calc(var(--u) * 24); border-top: 2px solid var(--ink); }
+.doc-total-t {
+  font-size: calc(var(--u) * 50);
   line-height: 1;
-}
-.doc-totals-after { display: flex; flex-direction: column; gap: max(4px, calc(var(--u) * 6)); }
-
-/* Pied de page : un seul gris */
-.doc-footer {
-  margin-top: max(32px, calc(var(--u) * 120));  /* espace/pied */
-  padding-top: max(16px, calc(var(--u) * 40));
-  border-top: 2px solid var(--rule-light);
-  color: var(--gray);
-  font-size: max(10px, calc(var(--u) * 20));
-  line-height: 1.35;
   letter-spacing: -0.03em;
+  font-weight: 600;
+}
+
+/* Pied de page */
+.doc-footer {
   display: flex;
   flex-direction: column;
-  gap: max(10px, calc(var(--u) * 30));
+  gap: calc(var(--u) * 30);
+  padding-top: calc(var(--u) * 40);
+  border-top: 2px solid var(--rule-light);
   break-inside: avoid;
 }
-.doc-footer strong { display: block; font-weight: 700; color: var(--gray); margin-bottom: max(2px, calc(var(--u) * 4)); }
+.doc-foot-block { display: flex; flex-direction: column; gap: calc(var(--u) * 12); }
 
-/* Petit écran (aperçu sur téléphone) */
+/* Petit écran (aperçu sur téléphone) : on garde des tailles lisibles et on empile */
 @container doc (max-width: 599px) {
-  .doc-title { grid-column: 1 / -1; margin-bottom: 24px; white-space: normal; }
-  .doc-from { grid-column: 1 / 5; }
-  .doc-to { grid-column: 5 / 9; }
-  .doc-date { grid-column: 1 / -1; }
-  .doc-desc, .doc-section-title { grid-column: 1 / -1; }
-  .doc-section .doc-qty, .doc-section .doc-price, .doc-section .doc-amount { display: none; }
-  .doc-row .doc-qty { grid-column: 1 / 4; margin-top: 6px; }
-  .doc-row .doc-price { grid-column: 4 / 7; margin-top: 6px; }
-  .doc-row .doc-amount { grid-column: 7 / 9; margin-top: 6px; }
-  .doc-totals-box { grid-column: 1 / -1; }
+  .doc-page { --u: 0.5px; padding: 20px; gap: 56px; }
+  .doc-t, .doc-foot-t { font-size: 13px; }
+  .doc-label { font-size: 10px; }
+  .doc-title-t { font-size: 34px; white-space: normal; }
+  .doc-section-t, .doc-total-t { font-size: 24px; }
+  .doc-head { flex-wrap: wrap; row-gap: 24px; }
+  .doc-head .doc-title { width: 100%; }
+  .doc-head .doc-c2 { width: calc(50% - 10px); }
+  .doc-section-head .doc-c2, .doc-section-head .doc-c3, .doc-section-head .doc-c4 { display: none; }
+  .doc-section-head .doc-c1 { width: 100%; }
+  .doc-line { flex-wrap: wrap; row-gap: 8px; }
+  .doc-line .doc-c1 { width: 100%; }
+  .doc-line .doc-c2 { width: auto; flex: 1; }
+  .doc-totals { width: 100%; }
 }
+
+/*
+ * Figma arrondit au pixel la hauteur rognée de chaque texte (hauteur de capitale d'Inter = 0,727 em).
+ * On reproduit cet arrondi pour que les écarts tombent exactement au même pixel.
+ *   20 px → 14,55 → 15 (+0,45) · 12 px → 8,73 → 9 (+0,27) · 50 px → 36,36 → 36 (−0,36) · 80 px → 58,18 → 58 (−0,18)
+ */
+.doc-t, .doc-foot-t, .doc-pair > span:not(.doc-total-t *) { padding-bottom: calc(var(--u) * 0.45); }
+.doc-label { padding-bottom: calc(var(--u) * 0.27); }
+.doc-section-t, .doc-total > span { padding-bottom: 0; margin-bottom: calc(var(--u) * -0.36); }
+.doc-title-t { margin-bottom: calc(var(--u) * -0.18); }
