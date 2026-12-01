@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Car, ChevronDown, ExternalLink, FolderOpen, Paperclip, Plus, Receipt, Repeat, UserRound, X } from 'lucide-react'
+import { Car, ChevronDown, ChevronRight, ExternalLink, FolderOpen, Paperclip, Plus, Receipt, Repeat, UserRound, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -110,6 +110,7 @@ export function ExpensesPage() {
   const [q, setQ] = useState('')
   const dq = useDebounced(q)
   const [sheet, setSheet] = useState<{ type: ExpenseType; expense?: Expense } | null>(null)
+  const [subId, setSubId] = useState<number | null>(null)
 
   const setParam = (k: string, v: string | null) => {
     const next = new URLSearchParams(params)
@@ -182,7 +183,7 @@ export function ExpensesPage() {
         <Subscriptions
           rows={subs}
           onChanged={() => reloadSubs()}
-          onEdit={async (id) => setSheet({ type: 'depense', expense: await api<Expense>(`/expenses/${id}`) })}
+          onEdit={(id) => setSubId(id)}
           onToggle={async (s) => {
             await api(`/expenses/${s.id}/recurrence`, { method: 'POST', body: { active: !s.recurrence_active } })
             reloadSubs()
@@ -264,6 +265,7 @@ export function ExpensesPage() {
         </>
       )}
 
+      <SubscriptionSheet id={sheet ? null : subId} onClose={() => setSubId(null)} onEdit={(e) => setSheet({ type: 'depense', expense: e })} onChanged={() => reloadSubs()} />
       <ExpenseSheet
         open={!!sheet}
         onOpenChange={(o) => !o && setSheet(null)}
@@ -359,6 +361,83 @@ function BulkAttach({ subscriptionId, onDone }: { subscriptionId: number; onDone
       <input type="file" multiple accept="application/pdf,image/*" className="sr-only" onChange={(e) => { run(e.target.files); e.target.value = '' }} />
     </label>
   )
+}
+
+/** Panneau d'un abonnement : réglages + toutes ses échéances (chacune modifiable). */
+function SubscriptionSheet({ id, onClose, onEdit, onChanged }: { id: number | null; onClose: () => void; onEdit: (e: Expense) => void; onChanged: () => void }) {
+  const { data: occ, reload } = useApi<Expense[]>(id ? `/expenses?subscription_id=${id}` : null)
+  const template = occ?.find((e) => e.id === id)
+  const [freq, setFreq] = useState<'mensuelle' | 'annuelle'>('mensuelle')
+  useEffect(() => {
+    if (template?.recurrence) setFreq(template.recurrence)
+  }, [template?.recurrence])
+  if (!id) return null
+  const active = !!template?.recurrence_on
+  const save = async (patch: Record<string, unknown>) => {
+    if (!template) return
+    if ('recurrence' in patch) {
+      await api(`/expenses/${template.id}`, { method: 'PATCH', body: { ...toBody(template), recurrence: patch.recurrence } })
+    }
+    if ('active' in patch) await api(`/expenses/${template.id}/recurrence`, { method: 'POST', body: { active: patch.active } })
+    reload()
+    onChanged()
+  }
+  const total = (occ ?? []).reduce((s, e) => s + e.total_cents, 0)
+  return (
+    <Sheet
+      open={!!id}
+      onOpenChange={(o) => !o && onClose()}
+      title={`Abonnement ${template?.vendor ?? ''}`}
+      description={template ? [template.category_name, template.description].filter(Boolean).join(' · ') : undefined}
+    >
+      {template && (
+        <div className="flex flex-col gap-5 text-sm">
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Fréquence">
+              <NativeSelect value={freq} onChange={(e) => { const v = e.target.value as 'mensuelle' | 'annuelle'; setFreq(v); save({ recurrence: v }) }}>
+                <option value="mensuelle">Chaque mois</option>
+                <option value="annuelle">Chaque année</option>
+              </NativeSelect>
+            </Field>
+            <Field label="État">
+              <Button variant="outline" onClick={() => save({ active: !active })}>{active ? 'Arrêter l’abonnement' : 'Reprendre l’abonnement'}</Button>
+            </Field>
+          </div>
+          <p className="text-muted-foreground">
+            La prochaine échéance reprend le montant de la dernière. Pour un changement de prix, modifie la dernière échéance.
+          </p>
+          <div>
+            <div className="mb-2 flex items-baseline justify-between">
+              <span className="font-medium">Échéances</span>
+              <span className="text-muted-foreground">{occ?.length} · total {formatMoney(total)}</span>
+            </div>
+            <div className="flex flex-col divide-y rounded-lg border">
+              {occ?.map((e) => (
+                <button key={e.id} type="button" onClick={() => onEdit(e)} className="flex items-center gap-3 px-3 py-2.5 text-left hover:bg-muted/40">
+                  <span className="w-24 shrink-0 tabular-nums text-muted-foreground">{e.date}</span>
+                  <span className="min-w-0 flex-1 truncate">{e.vendor_invoice_no ?? e.description ?? ''}</span>
+                  {e.file_url ? <Paperclip className="size-3.5 text-muted-foreground" aria-label="Reçu joint" /> : <span className="text-xs text-amber-700">sans reçu</span>}
+                  <span className="w-24 text-right tabular-nums">{formatMoney(e.total_cents)}</span>
+                  <ChevronRight className="size-4 text-muted-foreground" />
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </Sheet>
+  )
+}
+
+/** Corps d'API à partir d'une dépense existante (pour modifier un seul champ). */
+function toBody(e: Expense) {
+  return {
+    type: e.type, date: e.date, vendor: e.vendor, description: e.description, category_id: e.category_id, project_id: e.project_id,
+    currency: e.currency, subtotal_cents: e.subtotal_cents, gst_cents: e.gst_cents, qst_cents: e.qst_cents, tip_cents: e.tip_cents,
+    fx_subtotal_cents: e.fx_subtotal_cents, fx_gst_cents: e.fx_gst_cents, fx_qst_cents: e.fx_qst_cents, fx_tip_cents: e.fx_tip_cents,
+    card_total_cents: e.currency === 'USD' && e.fx_source === 'releve' ? e.total_cents : null,
+    julien_pct: e.julien_pct, is_capital: e.is_capital, rebillable: e.rebillable, vendor_invoice_no: e.vendor_invoice_no,
+  }
 }
 
 function Subscriptions({ rows, onToggle, onChanged, onEdit }: { rows?: Subscription[]; onToggle: (s: Subscription) => void; onChanged: () => void; onEdit: (id: number) => void }) {
