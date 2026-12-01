@@ -158,40 +158,59 @@ function addPeriod(date: string, freq: 'mensuelle' | 'annuelle', anchorDay: numb
   return `${ny}-${String(nm).padStart(2, '0')}-${String(Math.min(anchorDay, last)).padStart(2, '0')}`
 }
 
+/** Date de la prochaine échéance d'un abonnement (après la dernière créée ou sautée). */
+async function nextDue(db: D1Database, t: Record<string, unknown>) {
+  const latest = await db
+    .prepare('SELECT * FROM expenses WHERE id = ?1 OR recurring_from = ?1 ORDER BY date DESC, id DESC LIMIT 1')
+    .bind(t.id)
+    .first<Record<string, unknown>>()
+  if (!latest) return null
+  const anchor = Number(String(t.date).slice(8, 10))
+  const from = t.skipped_through && String(t.skipped_through) > String(latest.date) ? String(t.skipped_through) : String(latest.date)
+  return { latest, anchor, date: addPeriod(from, t.recurrence as 'mensuelle' | 'annuelle', anchor) }
+}
+
 export async function generateRecurring(db: D1Database) {
   const { results: templates } = await db
     .prepare("SELECT * FROM expenses WHERE recurrence IS NOT NULL AND recurrence_active = 1 AND type = 'depense'")
     .all<Record<string, unknown>>()
   const now = today()
-  const stmts: D1PreparedStatement[] = []
   for (const t of templates) {
-    const latest = await db
-      .prepare('SELECT * FROM expenses WHERE id = ?1 OR recurring_from = ?1 ORDER BY date DESC, id DESC LIMIT 1')
-      .bind(t.id)
-      .first<Record<string, unknown>>()
-    if (!latest) continue
-    const anchor = Number(String(t.date).slice(8, 10))
-    let next = addPeriod(String(latest.date), t.recurrence as 'mensuelle' | 'annuelle', anchor)
+    const due = await nextDue(db, t)
+    if (!due) continue
+    let { latest, date: next } = due
+    let override = t.next_subtotal_cents == null ? null : Number(t.next_subtotal_cents)
     let guard = 0
     while (next <= now && guard++ < 60) {
-      stmts.push(
-        db
-          .prepare(
-            `INSERT INTO expenses (type, date, vendor, description, category_id, subtotal_cents, gst_cents, qst_cents, tip_cents, total_cents,
-               julien_pct, status, paid_on, recurring_from, project_id, currency, fx_subtotal_cents, fx_gst_cents, fx_qst_cents, fx_tip_cents)
-             VALUES ('depense', ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'payee', ?1, ?11, ?12, ?13, ?14, ?15, ?16, ?17)`,
-          )
-          // En USD : mêmes montants USD, convertis ensuite au taux du jour (convertPending).
-          .bind(next, latest.vendor, latest.description, latest.category_id,
-            latest.currency === 'USD' ? 0 : latest.subtotal_cents, latest.currency === 'USD' ? 0 : latest.gst_cents,
-            latest.currency === 'USD' ? 0 : latest.qst_cents, latest.currency === 'USD' ? 0 : latest.tip_cents,
-            latest.currency === 'USD' ? 0 : latest.total_cents, latest.julien_pct, t.id, latest.project_id,
-            latest.currency ?? 'CAD', latest.fx_subtotal_cents ?? null, latest.fx_gst_cents ?? null, latest.fx_qst_cents ?? null, latest.fx_tip_cents ?? null),
-      )
-      next = addPeriod(next, t.recurrence as 'mensuelle' | 'annuelle', anchor)
+      const usd = latest.currency === 'USD'
+      // Montant : celui prévu pour la prochaine échéance, sinon celui de la dernière.
+      const baseSub = Number(usd ? latest.fx_subtotal_cents : latest.subtotal_cents) || 0
+      const ratio = (k: string) => (baseSub ? (Number(usd ? latest[`fx_${k}`] : latest[k]) || 0) / baseSub : 0)
+      const sub = override ?? baseSub
+      const amounts = override == null
+        ? { sub: baseSub, gst: Number(usd ? latest.fx_gst_cents : latest.gst_cents) || 0, qst: Number(usd ? latest.fx_qst_cents : latest.qst_cents) || 0, tip: Number(usd ? latest.fx_tip_cents : latest.tip_cents) || 0 }
+        : { sub, gst: Math.round(sub * ratio('gst_cents')), qst: Math.round(sub * ratio('qst_cents')), tip: 0 }
+      const total = amounts.sub + amounts.gst + amounts.qst + amounts.tip
+      const row = await db
+        .prepare(
+          `INSERT INTO expenses (type, date, vendor, description, category_id, subtotal_cents, gst_cents, qst_cents, tip_cents, total_cents,
+             julien_pct, status, paid_on, recurring_from, project_id, currency, fx_subtotal_cents, fx_gst_cents, fx_qst_cents, fx_tip_cents)
+           VALUES ('depense', ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'payee', ?1, ?11, ?12, ?13, ?14, ?15, ?16, ?17) RETURNING *`,
+        )
+        // En USD : montants USD, convertis ensuite au taux du jour (convertPending).
+        .bind(next, latest.vendor, latest.description, latest.category_id,
+          usd ? 0 : amounts.sub, usd ? 0 : amounts.gst, usd ? 0 : amounts.qst, usd ? 0 : amounts.tip, usd ? 0 : total,
+          latest.julien_pct, t.id, latest.project_id, usd ? 'USD' : 'CAD',
+          usd ? amounts.sub : null, usd ? amounts.gst : null, usd ? amounts.qst : null, usd ? amounts.tip : null)
+        .first<Record<string, unknown>>()
+      if (override != null) {
+        await db.prepare('UPDATE expenses SET next_subtotal_cents = NULL WHERE id = ?').bind(t.id).run()
+        override = null
+      }
+      latest = row!
+      next = addPeriod(next, t.recurrence as 'mensuelle' | 'annuelle', due.anchor)
     }
   }
-  if (stmts.length) await db.batch(stmts)
   await convertPending(db)
 }
 
@@ -273,6 +292,42 @@ expenses.get('/subscriptions', async (c) => {
      ORDER BY t.recurrence_active DESC, t.vendor COLLATE NOCASE`,
   ).all()
   return c.json(results)
+})
+
+/** Prochaine échéance d'un abonnement : date et montant prévu (devise de la facture). */
+expenses.get('/:id{[0-9]+}/next', async (c) => {
+  const t = await c.env.DB.prepare('SELECT * FROM expenses WHERE id = ? AND recurrence IS NOT NULL').bind(Number(c.req.param('id'))).first<Record<string, unknown>>()
+  if (!t) return c.json({ error: 'Abonnement introuvable' }, 404)
+  const due = await nextDue(c.env.DB, t)
+  if (!due) return c.json({ error: 'Abonnement vide' }, 400)
+  const usd = due.latest.currency === 'USD'
+  const last = Number(usd ? due.latest.fx_subtotal_cents : due.latest.subtotal_cents) || 0
+  return c.json({
+    date: due.date,
+    currency: usd ? 'USD' : 'CAD',
+    subtotal_cents: t.next_subtotal_cents == null ? last : Number(t.next_subtotal_cents),
+    planned: t.next_subtotal_cents != null,
+    active: !!t.recurrence_active,
+  })
+})
+
+/** Montant (avant taxes) de la prochaine échéance ; null pour reprendre le dernier. */
+expenses.put('/:id{[0-9]+}/next', async (c) => {
+  const { subtotal_cents } = await c.req.json<{ subtotal_cents: number | null }>()
+  const v = subtotal_cents == null ? null : Math.round(Number(subtotal_cents))
+  if (v != null && !(v >= 0)) return c.json({ error: 'Montant invalide' }, 400)
+  await c.env.DB.prepare('UPDATE expenses SET next_subtotal_cents = ? WHERE id = ? AND recurrence IS NOT NULL').bind(v, Number(c.req.param('id'))).run()
+  return c.json({ ok: true })
+})
+
+/** Sauter la prochaine échéance (mois sans frais). */
+expenses.post('/:id{[0-9]+}/skip', async (c) => {
+  const t = await c.env.DB.prepare('SELECT * FROM expenses WHERE id = ? AND recurrence IS NOT NULL').bind(Number(c.req.param('id'))).first<Record<string, unknown>>()
+  if (!t) return c.json({ error: 'Abonnement introuvable' }, 404)
+  const due = await nextDue(c.env.DB, t)
+  if (!due) return c.json({ error: 'Abonnement vide' }, 400)
+  await c.env.DB.prepare('UPDATE expenses SET skipped_through = ?, next_subtotal_cents = NULL WHERE id = ?').bind(due.date, t.id).run()
+  return c.json({ ok: true, skipped: due.date })
 })
 
 /** Lignes de factures d'un projet, pour lier une facture de pigiste. */

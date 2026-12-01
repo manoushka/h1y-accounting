@@ -363,6 +363,58 @@ function BulkAttach({ subscriptionId, onDone }: { subscriptionId: number; onDone
   )
 }
 
+type Next = { date: string; currency: 'CAD' | 'USD'; subtotal_cents: number; planned: boolean }
+
+/** Prochaine échéance : montant prévu (avant taxes) ou mois sauté. */
+function NextDue({ id, onChanged }: { id: number; onChanged: () => void }) {
+  const { data: n, reload } = useApi<Next>(`/expenses/${id}/next`)
+  const [amount, setAmount] = useState('')
+  const [msg, setMsg] = useState<string | null>(null)
+  useEffect(() => {
+    if (n) setAmount(fromCents(n.subtotal_cents))
+  }, [n])
+  if (!n) return null
+  const cur = n.currency === 'USD' ? ' US$' : ' $'
+  const done = (m: string) => {
+    setMsg(m)
+    reload()
+    onChanged()
+  }
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border p-4">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="font-medium">Prochaine échéance</span>
+        <span className="tabular-nums text-muted-foreground">{formatDate(n.date)}</span>
+      </div>
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label={`Montant avant taxes (${n.currency})`} hint={n.planned ? 'Montant prévu : les échéances suivantes le reprendront.' : 'Par défaut, le montant de la dernière échéance.'}>
+          <Input inputMode="decimal" className="w-36" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        </Field>
+        <Button
+          variant="outline"
+          onClick={async () => {
+            await api(`/expenses/${id}/next`, { method: 'PUT', body: { subtotal_cents: toCents(amount) } })
+            done(`Montant prévu : ${amount}${cur} avant taxes (taxes recalculées dans la même proportion).`)
+          }}
+        >
+          Enregistrer
+        </Button>
+        <Button
+          variant="ghost"
+          onClick={async () => {
+            if (!confirm(`Sauter l’échéance du ${formatDate(n.date)} ? Aucune dépense ne sera créée ce mois-là.`)) return
+            await api(`/expenses/${id}/skip`, { method: 'POST' })
+            done(`Échéance du ${formatDate(n.date)} sautée.`)
+          }}
+        >
+          Sauter cette échéance
+        </Button>
+      </div>
+      {msg && <p className="text-xs text-emerald-700">{msg}</p>}
+    </div>
+  )
+}
+
 /** Panneau d'un abonnement : réglages + toutes ses échéances (chacune modifiable). */
 function SubscriptionSheet({ id, onClose, onEdit, onChanged }: { id: number | null; onClose: () => void; onEdit: (e: Expense) => void; onChanged: () => void }) {
   const { data: occ, reload } = useApi<Expense[]>(id ? `/expenses?subscription_id=${id}` : null)
@@ -403,9 +455,7 @@ function SubscriptionSheet({ id, onClose, onEdit, onChanged }: { id: number | nu
               <Button variant="outline" onClick={() => save({ active: !active })}>{active ? 'Arrêter l’abonnement' : 'Reprendre l’abonnement'}</Button>
             </Field>
           </div>
-          <p className="text-muted-foreground">
-            La prochaine échéance reprend le montant de la dernière. Pour un changement de prix, modifie la dernière échéance.
-          </p>
+          {active && <NextDue id={template.id} onChanged={() => { reload(); onChanged() }} />}
           <div>
             <div className="mb-2 flex items-baseline justify-between">
               <span className="font-medium">Échéances</span>
