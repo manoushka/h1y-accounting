@@ -316,8 +316,10 @@ function BulkAttach({ subscriptionId, onDone }: { subscriptionId: number; onDone
     const done: string[] = []
     const skipped: string[] = []
     for (const file of Array.from(files)) {
+      // D'abord le n° de facture du fournisseur dans le nom du fichier, sinon la date.
+      const byNumber = occ.find((e) => e.vendor_invoice_no && file.name.includes(e.vendor_invoice_no))
       const d = dateFromFilename(file.name)
-      const match = d && occ.filter((e) => e.date.slice(0, 7) === d.slice(0, 7)).sort((a, b) => Math.abs(+a.date.slice(8) - +d.slice(8)) - Math.abs(+b.date.slice(8) - +d.slice(8)))[0]
+      const match = byNumber ?? (d && occ.filter((e) => e.date.slice(0, 7) === d.slice(0, 7)).sort((a, b) => Math.abs(+a.date.slice(8) - +d.slice(8)) - Math.abs(+b.date.slice(8) - +d.slice(8)))[0])
       if (!match) {
         skipped.push(file.name)
         continue
@@ -386,7 +388,7 @@ function Subscriptions({ rows, onToggle, onChanged }: { rows?: Subscription[]; o
         </table>
       </div>
       {msg && <p className="mt-3 text-sm text-muted-foreground">{msg}</p>}
-      <p className="mt-3 text-xs text-muted-foreground">« Joindre des reçus » : choisis plusieurs PDF d’un coup. Chacun va sur l’échéance du même mois, d’après la date dans le nom du fichier.</p>
+      <p className="mt-3 text-xs text-muted-foreground">« Joindre des reçus » : choisis plusieurs PDF d’un coup. Chacun va sur la bonne échéance, d’après le n° de facture ou la date dans le nom du fichier.</p>
     </>
   )
 }
