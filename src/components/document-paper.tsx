@@ -100,33 +100,35 @@ export function DocumentPaper(p: PaperProps) {
         {/* Totaux */}
         <section className="doc-grid doc-totals">
           <div className="doc-totals-box">
-            <div className="doc-line"><span>Sous-total</span><span>{formatAmount(p.subtotal)}</span></div>
-            {p.taxable ? (
-              <>
-                <div className="doc-line"><span>TPS (5 %)</span><span>{formatAmount(p.gst)}</span></div>
-                <div className="doc-line"><span>TVQ (9,975 %)</span><span>{formatAmount(p.qst)}</span></div>
-              </>
-            ) : (
-              <div className="doc-line doc-gray"><span>Taxes</span><span>Non applicables</span></div>
-            )}
+            <div className="doc-totals-info">
+              <div className="doc-line"><span>Sous-total</span><span>{formatAmount(p.subtotal)}</span></div>
+              {p.taxable ? (
+                <>
+                  <div className="doc-line"><span>TPS (5 %)</span><span>{formatAmount(p.gst)}</span></div>
+                  <div className="doc-line"><span>TVQ (9,975 %)</span><span>{formatAmount(p.qst)}</span></div>
+                </>
+              ) : (
+                <div className="doc-line doc-gray"><span>Taxes</span><span>Non applicables</span></div>
+              )}
+            </div>
             <div className="doc-total"><span>Total</span><span>{formatAmount(p.total)}</span></div>
-            {isInvoice && paid > 0 && (
-              <>
-                {p.payments?.map((pay) => (
-                  <div key={pay.id} className="doc-line doc-gray">
-                    <span>Paiement du {formatDate(pay.paid_on)}</span>
-                    <span>−{formatAmount(pay.amount_cents)}</span>
-                  </div>
-                ))}
-                <div className="doc-line" style={{ fontWeight: 600 }}><span>Solde dû</span><span>{formatAmount(p.total - paid)}</span></div>
-              </>
-            )}
-            {!isInvoice && p.depositPct ? (
-              <div className="doc-gray">Acompte de {p.depositPct} % à l’acceptation : {formatAmount(Math.round((p.total * p.depositPct) / 100))} (taxes incluses)</div>
-            ) : null}
-            {p.acceptedAt && (
-              <div style={{ marginTop: 8 }}>
-                Accepté par {p.acceptedName} le {formatDate(p.acceptedAt)}.
+            {((isInvoice && paid > 0) || (!isInvoice && p.depositPct) || p.acceptedAt) && (
+              <div className="doc-totals-after">
+                {isInvoice && paid > 0 && (
+                  <>
+                    {p.payments?.map((pay) => (
+                      <div key={pay.id} className="doc-line doc-gray">
+                        <span>Paiement du {formatDate(pay.paid_on)}</span>
+                        <span>−{formatAmount(pay.amount_cents)}</span>
+                      </div>
+                    ))}
+                    <div className="doc-line" style={{ fontWeight: 600 }}><span>Solde dû</span><span>{formatAmount(p.total - paid)}</span></div>
+                  </>
+                )}
+                {!isInvoice && p.depositPct ? (
+                  <div className="doc-gray">Acompte de {p.depositPct} % à l’acceptation : {formatAmount(Math.round((p.total * p.depositPct) / 100))} (taxes incluses)</div>
+                ) : null}
+                {p.acceptedAt && <div>Accepté par {p.acceptedName} le {formatDate(p.acceptedAt)}.</div>}
               </div>
             )}
           </div>
