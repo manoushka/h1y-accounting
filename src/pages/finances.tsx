@@ -184,6 +184,9 @@ export function PartnersPage() {
       <ErrorText>{error}</ErrorText>
       {data && (
         <>
+          <div className="mb-4 grid gap-3 md:grid-cols-2">
+            {data.partners.map((p) => <PartnerRing key={p.user_id} partner={p} />)}
+          </div>
           <Card className="gap-0 overflow-hidden p-0">
             <table className="w-full text-sm">
               <thead className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
@@ -206,24 +209,6 @@ export function PartnersPage() {
             </table>
           </Card>
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            {data.partners.map((p) => (
-              <Card key={p.user_id} className="gap-1 p-4 text-sm">
-                <div className="font-medium">{p.name}, à aujourd’hui</div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Dû par la compagnie (notes de frais)</span>
-                  <Link to="/notes-de-frais" className={cn('tabular-nums', p.owed_by_company_cents > 0 && 'font-medium text-amber-700')}>{formatMoney(p.owed_by_company_cents)}</Link>
-                </div>
-                {p.advances_cents > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Avances à rembourser</span>
-                    <span className="tabular-nums text-amber-700">{formatMoney(p.advances_cents)}</span>
-                  </div>
-                )}
-              </Card>
-            ))}
-          </div>
-
           <Card className="mt-4 gap-2 p-4 text-sm">
             <div className="font-medium">Agence · {period.label}</div>
             <div className="grid grid-cols-2 gap-x-6 gap-y-1 sm:grid-cols-4">
@@ -238,6 +223,75 @@ export function PartnersPage() {
       )}
       <MovementSheet open={moving} onOpenChange={setMoving} partners={data?.partners ?? []} onSaved={reload} />
     </>
+  )
+}
+
+/* ---------- Anneau : ce qui reste vs ce qui part ---------- */
+
+const RING = { size: 132, stroke: 6, gap: 5 }
+
+function PartnerRing({ partner: p }: { partner: Partner }) {
+  const base = p.revenue_cents + p.contributions_cents
+  const kept = Math.max(0, p.balance_cents)
+  const parts = [
+    { key: 'kept', label: 'Reste', cents: kept, color: 'var(--color-foreground, currentColor)', strong: true },
+    { key: 'expenses', label: 'Dépenses', cents: p.expenses_cents, color: '#888780' },
+    { key: 'freelance', label: 'Pigistes', cents: p.freelance_cents, color: '#B4B2A9' },
+    { key: 'withdrawals', label: 'Retraits', cents: p.withdrawals_cents, color: '#D3D1C7' },
+  ]
+  const spent = p.expenses_cents + p.freelance_cents + p.withdrawals_cents
+  const total = Math.max(base, kept + spent, 1)
+  const r = (RING.size - RING.stroke) / 2
+  const circ = 2 * Math.PI * r
+  const visible = parts.filter((x) => x.cents > 0)
+  // Bouts arrondis : chaque segment est raccourci de l'épaisseur du trait + un petit espace.
+  const trim = visible.length > 1 ? RING.stroke + RING.gap : 0
+  let offset = 0
+  const segs = visible.map((x) => {
+    const len = (x.cents / total) * circ
+    const seg = { ...x, dash: Math.max(0.01, len - trim), start: offset + trim / 2 }
+    offset += len
+    return seg
+  })
+  const pct = base > 0 ? Math.round((p.balance_cents / base) * 100) : 0
+  const negative = p.balance_cents < 0
+
+  return (
+    <Card className="gap-3 p-4">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="font-medium">{p.name}</span>
+        <span className="text-xs text-muted-foreground">sur {formatMoney(p.revenue_cents)} encaissés</span>
+      </div>
+      <div className="flex items-center gap-5">
+        <svg width={RING.size} height={RING.size} viewBox={`0 0 ${RING.size} ${RING.size}`} role="img" className="shrink-0 text-foreground"
+          aria-label={`${p.name} : ${pct} % reste`}>
+          <circle cx={RING.size / 2} cy={RING.size / 2} r={r} fill="none" stroke="currentColor" strokeOpacity={0.06} strokeWidth={RING.stroke} />
+          <g transform={`rotate(-90 ${RING.size / 2} ${RING.size / 2})`} fill="none" strokeWidth={RING.stroke} strokeLinecap="round">
+            {segs.map((sg) => (
+              <circle key={sg.key} cx={RING.size / 2} cy={RING.size / 2} r={r} stroke={sg.strong ? 'currentColor' : sg.color}
+                strokeDasharray={`${sg.dash} ${circ}`} strokeDashoffset={-sg.start} />
+            ))}
+          </g>
+          <text x="50%" y="49%" textAnchor="middle" className={cn('fill-current text-2xl font-semibold tabular-nums', negative && 'fill-destructive')}>
+            {base > 0 ? `${pct} %` : '—'}
+          </text>
+          <text x="50%" y="63%" textAnchor="middle" className="fill-muted-foreground text-xs">reste</text>
+        </svg>
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm">
+          {parts.map((x) => (
+            <div key={x.key} className={cn('flex items-center justify-between gap-2', !x.strong && 'text-muted-foreground', x.cents === 0 && !x.strong && 'opacity-60')}>
+              <span className="flex items-center gap-2">
+                <span className="size-2.5 rounded-full" style={{ background: x.strong ? 'currentColor' : x.color }} />
+                {x.label}
+              </span>
+              <span className={cn('tabular-nums', x.strong && 'font-medium', x.strong && negative && 'text-destructive')}>
+                {formatMoney(x.strong ? p.balance_cents : x.cents)}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </Card>
   )
 }
 
