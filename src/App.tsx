@@ -13,6 +13,7 @@ import { DocumentsList } from '@/pages/documents-list'
 import { DocumentEditor } from '@/pages/document-editor'
 import { DocumentDetail } from '@/pages/document-detail'
 import { DocumentPrint, PublicDocument } from '@/pages/document-print'
+import { PrivacyPage } from '@/pages/privacy'
 import { SettingsPage } from '@/pages/settings'
 
 const loginErrors: Record<string, string> = {
@@ -46,7 +47,7 @@ export default function App() {
   const [user, setUser] = useState<SessionUser | null | undefined>(undefined)
 
   useEffect(() => {
-    if (window.location.pathname.startsWith('/d/')) return
+    if (window.location.pathname.startsWith('/d/') || window.location.pathname === '/confidentialite') return
     fetch('/api/me')
       .then((r) => (r.ok ? r.json() : null))
       .then(setUser)
@@ -57,6 +58,9 @@ export default function App() {
     await fetch('/api/auth/logout', { method: 'POST' })
     window.location.href = '/'
   }
+
+  // Pages publiques (confidentialité exigée par Google).
+  if (window.location.pathname === '/confidentialite') return <PrivacyPage />
 
   // Lien client public : pas besoin d'être connecté.
   if (window.location.pathname.startsWith('/d/')) {
