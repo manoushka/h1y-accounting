@@ -5,6 +5,8 @@ import { Input, NativeSelect, Textarea } from '@/components/ui/input'
 import { ErrorText, Field, PageHeader } from '@/components/page'
 import { api, useApi } from '@/lib/api'
 import { provinces } from '@/lib/labels'
+import { fromCents, toCents } from '@/lib/money'
+import { ExpenseSettings } from '@/pages/expenses'
 
 type S = Record<string, string | null>
 type Counters = { year: number; facture: { next: number; preview: string }; devis: { next: number; preview: string } }
@@ -19,8 +21,12 @@ export function SettingsPage() {
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
+  const [kmRate, setKmRate] = useState('')
   useEffect(() => {
-    if (data) setV(data)
+    if (data) {
+      setV(data)
+      setKmRate(data.km_rate_cents ? fromCents(Number(data.km_rate_cents)) : '0,72')
+    }
   }, [data])
   useEffect(() => {
     if (counters) setNext({ facture: String(counters.facture.next), devis: String(counters.devis.next) })
@@ -39,7 +45,7 @@ export function SettingsPage() {
     setSaving(true)
     setError(null)
     try {
-      setV(await api<S>('/settings', { method: 'PUT', body: v }))
+      setV(await api<S>('/settings', { method: 'PUT', body: { ...v, km_rate_cents: String(toCents(kmRate)) } }))
       await api('/documents/counters', { method: 'PUT', body: { facture: Number(next.facture), devis: Number(next.devis) } })
       reloadCounters()
       setSaved(true)
@@ -89,6 +95,11 @@ export function SettingsPage() {
             <Field label="N° TPS" hint="Ex. 123456789 RT0001"><Input {...bind('gst_number')} /></Field>
             <Field label="N° TVQ" hint="Ex. 1234567890 TQ0001"><Input {...bind('qst_number')} /></Field>
           </div>
+        </Card>
+
+        <Card className="gap-5">
+          <h2 className="font-semibold">Dépenses</h2>
+          <ExpenseSettings kmRate={kmRate} onKmRate={(r) => { setSaved(false); setKmRate(r) }} />
         </Card>
 
         {counters && (

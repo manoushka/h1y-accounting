@@ -390,6 +390,12 @@ export function DocumentDetail() {
           <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted/50 p-3 text-sm">
             <div><div className="text-xs text-muted-foreground">Julien</div><div className="font-medium tabular-nums">{formatMoney(doc.split.julien_cents)}</div></div>
             <div><div className="text-xs text-muted-foreground">Manon</div><div className="font-medium tabular-nums">{formatMoney(doc.split.manon_cents)}</div></div>
+            {doc.split.freelance_cents > 0 && (
+              <p className="col-span-2 text-xs text-muted-foreground">
+                Net, après {formatMoney(doc.split.freelance_cents)} de pigistes
+                {' '}({[...new Set(doc.freelance.map((f) => f.collaborator_name).filter(Boolean))].join(', ')}).
+              </p>
+            )}
           </div>
           <div className="flex flex-col divide-y">
             {doc.lines.filter((l) => l.kind === 'item').map((l) => (

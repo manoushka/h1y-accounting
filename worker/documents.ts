@@ -78,16 +78,43 @@ function randomToken() {
 }
 
 /** Parts Julien / Manon d'un ensemble de lignes (hors taxes). */
-export function splitByPartner(lines: { kind: string; amount_cents: number; julien_pct: number }[]) {
+export function splitByPartner(
+  lines: { id?: number; kind: string; amount_cents: number; julien_pct: number }[],
+  costs: { line_id?: number | null; subtotal_cents: number; julien_pct: number }[] = [],
+) {
   let julien = 0
   let manon = 0
+  let grossJ = 0
+  let grossM = 0
+  let freelance = 0
+  const rest = [...costs]
   for (const l of lines) {
     if (l.kind !== 'item') continue
-    const j = Math.round((l.amount_cents * l.julien_pct) / 100)
+    const gj = Math.round((l.amount_cents * l.julien_pct) / 100)
+    grossJ += gj
+    grossM += l.amount_cents - gj
+    // Pigistes imputés comme la ligne : on répartit le net de la ligne (évite les cents d'arrondi).
+    let net = l.amount_cents
+    for (let i = rest.length - 1; i >= 0; i--) {
+      const c = rest[i]
+      if (c.line_id === l.id && Math.abs(c.julien_pct - l.julien_pct) < 1e-6) {
+        net -= c.subtotal_cents
+        freelance += c.subtotal_cents
+        rest.splice(i, 1)
+      }
+    }
+    const j = Math.round((net * l.julien_pct) / 100)
     julien += j
-    manon += l.amount_cents - j
+    manon += net - j
   }
-  return { julien_cents: julien, manon_cents: manon }
+  // Pigistes imputés autrement : retirés selon leur propre attribution (hors taxes).
+  for (const c of rest) {
+    const j = Math.round((c.subtotal_cents * c.julien_pct) / 100)
+    julien -= j
+    manon -= c.subtotal_cents - j
+    freelance += c.subtotal_cents
+  }
+  return { julien_cents: julien, manon_cents: manon, gross_julien_cents: grossJ, gross_manon_cents: grossM, freelance_cents: freelance }
 }
 
 /** % Julien pondéré par les montants (pour une ligne d'acompte ou de solde). */
@@ -142,7 +169,7 @@ async function loadDocument(db: D1Database, id: number) {
     .bind(id)
     .first<DocRow>()
   if (!doc) return null
-  const [lines, payments, client, children, source] = await Promise.all([
+  const [lines, payments, client, children, source, freelance] = await Promise.all([
     db.prepare('SELECT * FROM document_lines WHERE document_id = ? ORDER BY position, id').bind(id).all(),
     db.prepare('SELECT * FROM payments WHERE document_id = ? ORDER BY paid_on, id').bind(id).all(),
     db.prepare('SELECT * FROM clients WHERE id = ?').bind(doc.client_id).first(),
@@ -150,6 +177,14 @@ async function loadDocument(db: D1Database, id: number) {
     doc.source_quote_id
       ? db.prepare('SELECT id, number, status FROM documents WHERE id = ?').bind(doc.source_quote_id).first()
       : Promise.resolve(null),
+    db
+      .prepare(
+        `SELECT e.id, e.subtotal_cents, e.julien_pct, e.status, e.line_id, col.name AS collaborator_name
+         FROM expenses e JOIN document_lines l ON l.id = e.line_id LEFT JOIN collaborators col ON col.id = e.collaborator_id
+         WHERE e.type = 'pigiste' AND l.document_id = ?`,
+      )
+      .bind(id)
+      .all(),
   ])
   const invoiced = (children.results as { status: string; subtotal_cents: number }[])
     .filter((ch) => ch.status !== 'annulee' && ch.status !== 'brouillon')
@@ -163,7 +198,8 @@ async function loadDocument(db: D1Database, id: number) {
     source_quote: source,
     invoiced_subtotal_cents: invoiced,
     remaining_subtotal_cents: (doc.subtotal_cents as number) - invoiced,
-    split: splitByPartner(lines.results as { kind: string; amount_cents: number; julien_pct: number }[]),
+    split: splitByPartner(lines.results as { id: number; kind: string; amount_cents: number; julien_pct: number }[], freelance.results as { line_id: number; subtotal_cents: number; julien_pct: number }[]),
+    freelance: freelance.results,
   }
 }
 

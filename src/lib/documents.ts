@@ -77,7 +77,8 @@ export type DocFull = DocSummary & {
   source_quote: { id: number; number: string | null; status: string } | null
   invoiced_subtotal_cents: number
   remaining_subtotal_cents: number
-  split: { julien_cents: number; manon_cents: number }
+  split: { julien_cents: number; manon_cents: number; gross_julien_cents: number; gross_manon_cents: number; freelance_cents: number }
+  freelance: { id: number; subtotal_cents: number; status: string; line_id: number; collaborator_name: string | null }[]
 }
 
 export const GST_RATE = 0.05

@@ -9,6 +9,7 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
 import { ErrorText, Field, PageHeader } from '@/components/page'
 import { DocumentPaper, sellerFromSettings } from '@/components/document-paper'
 import { api, useApi } from '@/lib/api'
+import { fromCents, toCents } from '@/lib/money'
 import { attributionLabel, attributionOptions, docLabel, docPath, totals, units, type DocFull, type DocLine, type DocType } from '@/lib/documents'
 import { cn, formatMoney } from '@/lib/utils'
 import type { Client } from '@/pages/clients'
@@ -31,15 +32,10 @@ const NEW_PROJECT = '__nouveau__'
 let keySeq = 0
 const newKey = () => `l${++keySeq}`
 
-const toCents = (s: string) => {
-  const n = Number(String(s).replace(/\s/g, '').replace(',', '.'))
-  return Number.isFinite(n) ? Math.round(n * 100) : 0
-}
 const toQty = (s: string) => {
   const n = Number(String(s).replace(',', '.'))
   return Number.isFinite(n) ? n : 0
 }
-const fromCents = (c: number) => (c / 100).toFixed(2).replace(/\.00$/, '').replace('.', ',')
 
 const blankItem = (): EditLine => ({ key: newKey(), description: '', details: '', quantity: '1', unit: 'h', price: '', julien_pct: 50 })
 const blankSection = (): EditSection => ({ key: newKey(), title: '', lines: [blankItem()] })

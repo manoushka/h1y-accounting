@@ -11,7 +11,8 @@ import { Sheet } from '@/components/ui/sheet'
 import { EmptyState, ErrorText, Field, InfoRow, PageHeader, SearchBox, useDebounced } from '@/components/page'
 import { useApi } from '@/lib/api'
 import { confirmDelete, useSheetForm } from '@/lib/form'
-import { cn, formatPhone } from '@/lib/utils'
+import { cn, formatMoney, formatPhone } from '@/lib/utils'
+import { CollaboratorInvoices } from '@/pages/expenses'
 import { collaboratorKind } from '@/lib/labels'
 
 export type Collaborator = {
@@ -28,6 +29,8 @@ export type Collaborator = {
   qst_number: string | null
   active: number
   notes: string | null
+  due_cents?: number
+  paid_year_cents?: number
 }
 
 export function CollaboratorsList() {
@@ -65,7 +68,8 @@ export function CollaboratorsList() {
                 <th className="px-4 py-2.5 font-medium">Nom</th>
                 <th className="hidden px-4 py-2.5 font-medium md:table-cell">Courriel</th>
                 <th className="hidden px-4 py-2.5 font-medium lg:table-cell">Téléphone</th>
-                <th className="px-4 py-2.5 font-medium">Spécialité</th>
+                <th className="hidden px-4 py-2.5 font-medium sm:table-cell">Spécialité</th>
+                <th className="px-4 py-2.5 text-right font-medium">À payer</th>
                 <th className="w-8" />
               </tr>
             </thead>
@@ -87,7 +91,10 @@ export function CollaboratorsList() {
                   </td>
                   <td className="hidden px-4 py-3 md:table-cell">{c.email}</td>
                   <td className="hidden px-4 py-3 whitespace-nowrap lg:table-cell">{formatPhone(c.phone)}</td>
-                  <td className="px-4 py-3">{c.specialty || <span className="text-muted-foreground">—</span>}</td>
+                  <td className="hidden px-4 py-3 sm:table-cell">{c.specialty || <span className="text-muted-foreground">—</span>}</td>
+                  <td className={cn('px-4 py-3 text-right tabular-nums whitespace-nowrap', c.due_cents ? 'font-medium text-amber-700' : 'text-muted-foreground')}>
+                    {c.due_cents ? formatMoney(c.due_cents) : '—'}
+                  </td>
                   <td className="pr-3 text-muted-foreground">
                     <ChevronRight className="size-4" />
                   </td>
@@ -143,6 +150,9 @@ export function CollaboratorDetail() {
         }
       />
       <ErrorText>{delError}</ErrorText>
+      <div className="mb-6">
+        <CollaboratorInvoices collaboratorId={c.id} />
+      </div>
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>

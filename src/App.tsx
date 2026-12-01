@@ -8,6 +8,7 @@ import { Dashboard } from '@/pages/dashboard'
 import { ClientDetail, ClientsList } from '@/pages/clients'
 import { ProjectDetail, ProjectsList } from '@/pages/projects'
 import { CollaboratorDetail, CollaboratorsList } from '@/pages/collaborators'
+import { ExpensesPage } from '@/pages/expenses'
 import { DocumentsList } from '@/pages/documents-list'
 import { DocumentEditor } from '@/pages/document-editor'
 import { DocumentDetail } from '@/pages/document-detail'
@@ -94,6 +95,7 @@ export default function App() {
           <Route path="projets/nouveau" element={<OpenNew base="/projets" />} />
           <Route path="projets/:id" element={<ProjectDetail />} />
           <Route path="projets/:id/modifier" element={<OpenEdit base="/projets" />} />
+          <Route path="depenses" element={<ExpensesPage />} />
           <Route path="pigistes" element={<CollaboratorsList />} />
           <Route path="pigistes/nouveau" element={<OpenNew base="/pigistes" />} />
           <Route path="pigistes/:id" element={<CollaboratorDetail />} />

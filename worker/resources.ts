@@ -228,10 +228,14 @@ export const collaborators = resource({
   list: (db, q) =>
     db
       .prepare(
-        `SELECT * FROM collaborators
-         WHERE (?1 IS NULL OR name LIKE ?1 OR specialty LIKE ?1 OR email LIKE ?1)
-           AND (?2 IS NULL OR active = ?2)
-         ORDER BY active DESC, name COLLATE NOCASE`,
+        `SELECT c.*,
+           (SELECT COALESCE(sum(total_cents), 0) FROM expenses e WHERE e.collaborator_id = c.id AND e.type = 'pigiste' AND e.status = 'a_payer') AS due_cents,
+           (SELECT COALESCE(sum(subtotal_cents), 0) FROM expenses e WHERE e.collaborator_id = c.id AND e.type = 'pigiste' AND e.status = 'payee'
+              AND substr(e.paid_on, 1, 4) = strftime('%Y', 'now')) AS paid_year_cents
+         FROM collaborators c
+         WHERE (?1 IS NULL OR c.name LIKE ?1 OR c.specialty LIKE ?1 OR c.email LIKE ?1)
+           AND (?2 IS NULL OR c.active = ?2)
+         ORDER BY c.active DESC, c.name COLLATE NOCASE`,
       )
       .bind(like(q.q), q.active === undefined || q.active === '' ? null : Number(q.active)),
   get: (db, id) => db.prepare('SELECT * FROM collaborators WHERE id = ?').bind(id),
