@@ -397,7 +397,7 @@ function initialForm(type: ExpenseType, e?: Expense, preset?: Partial<Form>, kmR
     collaborator_id: '',
     vendor_invoice_no: '',
     line_id: '',
-    julien_pct: '',
+    julien_pct: type === 'pigiste' ? '' : '50',
     status: type === 'pigiste' ? 'a_payer' : 'payee',
     due_date: '',
     paid_on: '',
@@ -716,6 +716,19 @@ export function ExpenseSheet({
               )}
             </div>
           </>
+        )}
+
+        {type !== 'pigiste' && (
+          <Field label="Imputé à" hint="Pour les comptes associés : à qui sert cet achat.">
+            <NativeSelect value={f.julien_pct} onChange={(e) => set('julien_pct', e.target.value)}>
+              {f.julien_pct !== '' && !attributionOptions.some((o) => String(o.value) === f.julien_pct) && (
+                <option value={f.julien_pct}>{attributionLabel(Number(f.julien_pct))}</option>
+              )}
+              {attributionOptions.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </NativeSelect>
+          </Field>
         )}
 
         {/* Options */}

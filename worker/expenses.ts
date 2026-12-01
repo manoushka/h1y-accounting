@@ -105,6 +105,9 @@ async function clean(db: D1Database, body: Body): Promise<{ data?: Record<string
     }
   } else {
     d.paid_on = d.date
+    // Imputation dans les comptes associés : 50/50 par défaut.
+    const pct = Number(body.julien_pct)
+    if (body.julien_pct !== null && body.julien_pct !== '' && Number.isFinite(pct) && pct >= 0 && pct <= 100) d.julien_pct = pct
   }
 
   d.total_cents = (d.subtotal_cents as number) + (d.gst_cents as number) + (d.qst_cents as number) + (d.tip_cents as number)
