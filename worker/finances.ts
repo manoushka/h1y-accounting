@@ -7,7 +7,7 @@ import { generateRecurring } from './expenses'
 /* Outil de gestion interne, pas un document fiscal.                  */
 /* ------------------------------------------------------------------ */
 
-type Range = { from: string; to: string }
+export type Range = { from: string; to: string }
 const isDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
 
 function range(q: Record<string, string>): Range {
@@ -35,7 +35,7 @@ type Encaissement = {
   manon_cents: number
 }
 
-async function encaissements(db: D1Database, r: Range): Promise<Encaissement[]> {
+export async function encaissements(db: D1Database, r: Range): Promise<Encaissement[]> {
   const { results: pays } = await db
     .prepare(
       `SELECT p.id, p.paid_on, p.amount_cents, d.id AS document_id, d.number, d.title, d.subtotal_cents, d.total_cents, c.company AS client
@@ -95,7 +95,7 @@ type Cost = {
   report_number: string | null
 }
 
-async function costs(db: D1Database, r: Range): Promise<Cost[]> {
+export async function costs(db: D1Database, r: Range): Promise<Cost[]> {
   const { results } = await db
     .prepare(
       `SELECT e.id, e.type, e.date, e.description, e.subtotal_cents, e.tip_cents, e.julien_pct, e.expense_report_id,
@@ -224,10 +224,8 @@ finances.delete('/movements/:id{[0-9]+}', async (c) => {
 /* ---------- Rapports ---------- */
 
 /** TPS/TVQ : perçues (factures émises) − payées (dépenses, pigistes, notes de frais). */
-finances.get('/reports/taxes', async (c) => {
-  const r = range(c.req.query())
-  const db = c.env.DB
-  await generateRecurring(db)
+/** TPS/TVQ d'une période : perçues (factures émises) − payées (dépenses, pigistes, notes de frais). */
+export async function taxReport(db: D1Database, r: Range) {
   const [collected, paid] = await Promise.all([
     db
       .prepare(
@@ -253,12 +251,44 @@ finances.get('/reports/taxes', async (c) => {
   const sum = (rows: T[], k: keyof T) => rows.reduce((s, x) => s + x[k], 0)
   const col = collected.results as T[]
   const pd = paid.results as T[]
-  return c.json({
+  return {
     range: r,
     collected: { gst_cents: sum(col, 'gst_cents'), qst_cents: sum(col, 'qst_cents'), rows: collected.results },
     paid: { gst_cents: sum(pd, 'gst_cents'), qst_cents: sum(pd, 'qst_cents'), rows: paid.results },
     net: { gst_cents: sum(col, 'gst_cents') - sum(pd, 'gst_cents'), qst_cents: sum(col, 'qst_cents') - sum(pd, 'qst_cents') },
-  })
+  }
+}
+
+finances.get('/reports/taxes', async (c) => {
+  await generateRecurring(c.env.DB)
+  const r = range(c.req.query())
+  const filing = await c.env.DB.prepare('SELECT id, filed_on, note FROM tax_filings WHERE period_from = ? AND period_to = ?').bind(r.from, r.to).first()
+  return c.json({ ...(await taxReport(c.env.DB, r)), filing })
+})
+
+/* ---------- Déclarations TPS/TVQ faites (pour « À garder de côté ») ---------- */
+
+finances.get('/tax-filings', async (c) => {
+  const { results } = await c.env.DB.prepare('SELECT * FROM tax_filings ORDER BY period_from DESC').all()
+  return c.json(results)
+})
+
+finances.post('/tax-filings', async (c) => {
+  const b = await c.req.json<{ from?: string; to?: string; filed_on?: string }>()
+  if (!isDate(b.from) || !isDate(b.to) || b.from! > b.to!) return c.json({ error: 'Période invalide' }, 400)
+  const rep = await taxReport(c.env.DB, { from: b.from!, to: b.to! })
+  await c.env.DB.prepare(
+    `INSERT INTO tax_filings (period_from, period_to, filed_on, gst_cents, qst_cents, user_id) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(period_from, period_to) DO UPDATE SET filed_on = excluded.filed_on, gst_cents = excluded.gst_cents, qst_cents = excluded.qst_cents, user_id = excluded.user_id`,
+  )
+    .bind(b.from, b.to, isDate(b.filed_on) ? b.filed_on : new Date().toISOString().slice(0, 10), rep.net.gst_cents, rep.net.qst_cents, c.get('user').id)
+    .run()
+  return c.json({ ok: true }, 201)
+})
+
+finances.delete('/tax-filings/:id{[0-9]+}', async (c) => {
+  await c.env.DB.prepare('DELETE FROM tax_filings WHERE id = ?').bind(Number(c.req.param('id'))).run()
+  return c.json({ ok: true })
 })
 
 /** Dépenses par catégorie et par mois (hors pigistes), immobilisations à part. */

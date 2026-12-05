@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { ChevronDown, ChevronRight, Download, Plus, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Download, Plus, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -408,6 +408,7 @@ type Taxes = {
   collected: { gst_cents: number; qst_cents: number; rows: TaxRow[] }
   paid: { gst_cents: number; qst_cents: number; rows: TaxRow[] }
   net: { gst_cents: number; qst_cents: number }
+  filing: { id: number; filed_on: string | null; note: string | null } | null
 }
 type ExpRow = { id: number; type: string; date: string; label: string; description: string | null; number: string | null; category: string; subtotal_cents: number; gst_cents: number; qst_cents: number; tip_cents: number; total_cents: number; julien_pct: number; is_capital: number; paid_by: string; file_url: string | null }
 type Revenue = { invoiced: { id: number; number: string; date: string; title: string | null; client: string; subtotal_cents: number; total_cents: number; status: string }[]; collected: Encaissement[] }
@@ -442,8 +443,19 @@ export function ReportsPage() {
 }
 
 function TaxReport({ period }: { period: Period }) {
-  const { data } = useApi<Taxes>(`/finances/reports/taxes?from=${period.from}&to=${period.to}`)
+  const { data, reload } = useApi<Taxes>(`/finances/reports/taxes?from=${period.from}&to=${period.to}`)
+  const [busy, setBusy] = useState(false)
   if (!data) return null
+  const ended = period.to < new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' })
+  const markFiled = async () => {
+    setBusy(true)
+    try { await api('/finances/tax-filings', { method: 'POST', body: { from: period.from, to: period.to } }); reload() } finally { setBusy(false) }
+  }
+  const unmark = async () => {
+    if (!data.filing) return
+    setBusy(true)
+    try { await api(`/finances/tax-filings/${data.filing.id}`, { method: 'DELETE' }); reload() } finally { setBusy(false) }
+  }
   const exportCsv = () =>
     downloadCsv(`TPS-TVQ_${period.from}_${period.to}.csv`, ['Sens', 'Date', 'Pièce', 'Nom', 'Avant taxes', 'TPS', 'TVQ', 'Reçu'], [
       ...data.collected.rows.map((r) => ['Perçue', r.date, r.number, r.label, amt(r.subtotal_cents), amt(r.gst_cents), amt(r.qst_cents), '']),
@@ -470,6 +482,18 @@ function TaxReport({ period }: { period: Period }) {
           </tbody>
         </table>
       </Card>
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        {data.filing ? (
+          <>
+            <span className="inline-flex items-center gap-1.5 font-medium"><Check className="size-4 text-emerald-600" /> {data.filing.filed_on ? `Déclarée le ${formatDate(data.filing.filed_on)}` : (data.filing.note ?? 'Déclarée')}</span>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={unmark}>Annuler</Button>
+          </>
+        ) : ended ? (
+          <Button variant="outline" disabled={busy} onClick={markFiled}><Check /> Marquer comme déclarée</Button>
+        ) : (
+          <span className="text-muted-foreground">Période en cours : à déclarer une fois terminée.</span>
+        )}
+      </div>
       {missing > 0 && <p className="text-sm text-amber-700">{missing} pièce{missing > 1 ? 's' : ''} sans reçu joint : sans reçu, les taxes payées peuvent être refusées.</p>}
       <div><Button variant="outline" onClick={exportCsv}><Download /> Exporter en CSV (détail par pièce)</Button></div>
       <p className="text-xs text-muted-foreground">Taxes perçues à la date de la facture, taxes payées à la date de la dépense. À valider avec le comptable avant de déclarer.</p>

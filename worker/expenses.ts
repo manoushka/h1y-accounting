@@ -150,7 +150,7 @@ async function clean(db: D1Database, body: Body): Promise<{ data?: Record<string
 
 /* ---------- Abonnements : crée les échéances passées ---------- */
 
-function addPeriod(date: string, freq: 'mensuelle' | 'annuelle', anchorDay: number) {
+export function addPeriod(date: string, freq: 'mensuelle' | 'annuelle', anchorDay: number) {
   const [y, m] = date.split('-').map(Number)
   const ny = freq === 'annuelle' ? y + 1 : m === 12 ? y + 1 : y
   const nm = freq === 'annuelle' ? m : m === 12 ? 1 : m + 1
@@ -159,7 +159,7 @@ function addPeriod(date: string, freq: 'mensuelle' | 'annuelle', anchorDay: numb
 }
 
 /** Date de la prochaine échéance d'un abonnement (après la dernière créée ou sautée). */
-async function nextDue(db: D1Database, t: Record<string, unknown>) {
+export async function nextDue(db: D1Database, t: Record<string, unknown>) {
   const latest = await db
     .prepare('SELECT * FROM expenses WHERE id = ?1 OR recurring_from = ?1 ORDER BY date DESC, id DESC LIMIT 1')
     .bind(t.id)

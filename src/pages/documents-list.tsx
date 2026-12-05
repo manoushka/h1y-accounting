@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { ChevronRight, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -95,7 +95,8 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: 'da
 }
 
 export function DocumentsList({ type }: { type: DocType }) {
-  const [status, setStatus] = useState('')
+  const [params] = useSearchParams()
+  const [status, setStatus] = useState(params.get('statut') ?? '')
   const [q, setQ] = useState('')
   const dq = useDebounced(q)
   const { data, error, loading } = useApi<DocSummary[]>(`/documents?type=${type}&status=${status}&q=${encodeURIComponent(dq)}`)

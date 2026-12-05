@@ -114,6 +114,9 @@ export function SettingsPage() {
               <option value="mensuelle">Mensuelle</option>
             </NativeSelect>
           </Field>
+          <Field label="Taux d’impôt de la compagnie (%)" hint="Sert à estimer l’impôt à garder de côté (tableau de bord). 20,5 % = 9 % fédéral + 11,5 % Québec, sans les 5 500 heures rémunérées. À valider avec le comptable.">
+            <Input className="w-32" inputMode="decimal" {...bind('corp_tax_rate')} />
+          </Field>
         </Card>
 
         <Card className="gap-5" id="drive">

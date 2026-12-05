@@ -61,7 +61,8 @@ const sections: NavSection[] = [
   },
 ]
 
-function NewButton({ onNavigate }: { onNavigate?: () => void }) {
+/** Bouton « Nouveau » (menu de création). Placé en haut à droite du tableau de bord. */
+export function NewButton({ onNavigate, className }: { onNavigate?: () => void; className?: string }) {
   const navigate = useNavigate()
   const go = (to: string) => {
     onNavigate?.()
@@ -69,7 +70,7 @@ function NewButton({ onNavigate }: { onNavigate?: () => void }) {
   }
   return (
     <Menu>
-      <MenuTrigger render={<Button className="w-full justify-start" />}>
+      <MenuTrigger render={<Button className={className} />}>
         <Plus /> Nouveau
       </MenuTrigger>
       <MenuContent className="w-56">
@@ -135,9 +136,6 @@ function Sidebar({ user, onLogout, onNavigate, onClose }: { user: SessionUser; o
             <X />
           </Button>
         )}
-      </div>
-      <div className="mb-4">
-        <NewButton onNavigate={onNavigate} />
       </div>
       <nav className="flex flex-1 flex-col gap-4 overflow-y-auto">
         {sections.map((s, i) => (
