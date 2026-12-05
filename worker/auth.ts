@@ -5,6 +5,7 @@ import { DRIVE_SCOPE, DRIVE_STATE_PREFIX, saveDriveGrant } from './drive'
 
 const SESSION_COOKIE = 'h1y_session'
 const STATE_COOKIE = 'h1y_oauth_state'
+const NEXT_COOKIE = 'h1y_next'
 const SESSION_DAYS = 30
 
 function randomToken(bytes = 32) {
@@ -22,11 +23,19 @@ function decodeJwtPayload(jwt: string): Record<string, unknown> {
   return JSON.parse(new TextDecoder().decode(Uint8Array.from(json, (ch) => ch.charCodeAt(0))))
 }
 
+export { randomToken }
+
 export const auth = new Hono<AppEnv>()
+
+/** Seules les pages internes d'autorisation (connecteur Claude) servent de retour après connexion. */
+const safeNext = (v: string | undefined) => (v && v.startsWith('/oauth/authorize?') ? v : null)
 
 auth.get('/login', (c) => {
   const state = randomToken(16)
   setCookie(c, STATE_COOKIE, state, { httpOnly: true, secure: true, sameSite: 'Lax', path: '/api/auth', maxAge: 600 })
+  const next = safeNext(c.req.query('next'))
+  if (next) setCookie(c, NEXT_COOKIE, next, { httpOnly: true, secure: true, sameSite: 'Lax', path: '/api/auth', maxAge: 600 })
+  else deleteCookie(c, NEXT_COOKIE, { path: '/api/auth' })
   const params = new URLSearchParams({
     client_id: c.env.GOOGLE_CLIENT_ID,
     redirect_uri: callbackUrl(c.req.url),
@@ -102,7 +111,7 @@ auth.get('/callback', async (c) => {
   const expires = new Date(Date.now() + SESSION_DAYS * 86400_000).toISOString()
   await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM sessions WHERE expires_at < datetime('now')"),
-    c.env.DB.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)').bind(token, user.id, expires),
+    c.env.DB.prepare("INSERT INTO sessions (token, user_id, expires_at, kind) VALUES (?, ?, ?, 'web')").bind(token, user.id, expires),
   ])
   setCookie(c, SESSION_COOKIE, token, {
     httpOnly: true,
@@ -111,7 +120,9 @@ auth.get('/callback', async (c) => {
     path: '/',
     maxAge: SESSION_DAYS * 86400,
   })
-  return c.redirect('/')
+  const next = safeNext(getCookie(c, NEXT_COOKIE))
+  deleteCookie(c, NEXT_COOKIE, { path: '/api/auth' })
+  return c.redirect(next ?? '/')
 })
 
 auth.post('/logout', async (c) => {
@@ -121,7 +132,7 @@ auth.post('/logout', async (c) => {
   return c.json({ ok: true })
 })
 
-async function sessionUser(db: D1Database, token: string | undefined) {
+export async function sessionUser(db: D1Database, token: string | undefined) {
   if (!token) return null
   return db
     .prepare('SELECT u.id, u.code, u.name, u.email FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires_at > ?')

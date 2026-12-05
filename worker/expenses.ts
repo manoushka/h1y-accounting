@@ -400,19 +400,16 @@ expenses.patch('/:id{[0-9]+}', async (c) => {
   return r.error ? c.json({ error: r.error }, 400) : c.json({ id: r.id })
 })
 
-/** Pièce jointe : envoyée dans Google Drive (Dépenses/2026 ou Pigistes/2026). */
-expenses.post('/:id{[0-9]+}/file', async (c) => {
-  const id = Number(c.req.param('id'))
-  const e = await c.env.DB.prepare(
+/** Joint un reçu (photo ou PDF) à une dépense : rangé dans Drive, l'ancien fichier va à la corbeille. */
+export async function attachExpenseFile(env: AppEnv['Bindings'], id: number, file: File) {
+  const e = await env.DB.prepare(
     `SELECT e.*, col.name AS collaborator_name FROM expenses e LEFT JOIN collaborators col ON col.id = e.collaborator_id WHERE e.id = ?`,
   )
     .bind(id)
     .first<Record<string, unknown>>()
-  if (!e) return c.json({ error: 'Introuvable' }, 404)
-  const form = await c.req.formData()
-  const file = form.get('file')
-  if (!(file instanceof File) || file.size === 0) return c.json({ error: 'Fichier manquant' }, 400)
-  if (file.size > 25 * 1024 * 1024) return c.json({ error: 'Fichier trop lourd (25 Mo max).' }, 400)
+  if (!e) return { error: 'Introuvable', status: 404 as const }
+  if (file.size === 0) return { error: 'Fichier manquant', status: 400 as const }
+  if (file.size > 25 * 1024 * 1024) return { error: 'Fichier trop lourd (25 Mo max).', status: 400 as const }
 
   const ext = (file.name.match(/\.[a-z0-9]{2,5}$/i)?.[0] ?? '').toLowerCase()
   const who = String(e.type === 'pigiste' ? e.collaborator_name : e.type === 'kilometrage' ? 'Kilométrage' : e.vendor ?? 'Dépense')
@@ -420,16 +417,24 @@ expenses.post('/:id{[0-9]+}/file', async (c) => {
   const name = `${e.date} — ${who}${e.vendor_invoice_no ? ` ${e.vendor_invoice_no}` : ''} — ${amount} $${ext}`.replace(/[\\/:*?"<>|]/g, '-')
   const folder = e.expense_report_id ? 'Notes de frais' : e.type === 'pigiste' ? 'Pigistes' : 'Dépenses'
   try {
-    const up = await uploadToDrive(c.env, file, name, [String(e.date).slice(0, 4), folder])
-    if (e.file_key) await trashOnDrive(c.env, String(e.file_key))
-    await c.env.DB.prepare("UPDATE expenses SET file_key = ?, file_name = ?, file_url = ?, updated_at = datetime('now') WHERE id = ?")
+    const up = await uploadToDrive(env, file, name, [String(e.date).slice(0, 4), folder])
+    if (e.file_key) await trashOnDrive(env, String(e.file_key))
+    await env.DB.prepare("UPDATE expenses SET file_key = ?, file_name = ?, file_url = ?, updated_at = datetime('now') WHERE id = ?")
       .bind(up.id, up.name, up.webViewLink, id)
       .run()
-    return c.json({ file_name: up.name, file_url: up.webViewLink })
+    return { file_name: up.name, file_url: up.webViewLink }
   } catch (err) {
-    if (isDriveError(err)) return c.json({ error: err.message }, 400)
+    if (isDriveError(err)) return { error: err.message, status: 400 as const }
     throw err
   }
+}
+
+expenses.post('/:id{[0-9]+}/file', async (c) => {
+  const form = await c.req.formData()
+  const file = form.get('file')
+  if (!(file instanceof File)) return c.json({ error: 'Fichier manquant' }, 400)
+  const r = await attachExpenseFile(c.env, Number(c.req.param('id')), file)
+  return 'error' in r ? c.json({ error: r.error }, r.status) : c.json(r)
 })
 
 expenses.delete('/:id{[0-9]+}/file', async (c) => {
